@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 set -u
 
-AP_PROFILE="PRI_pan_tilt"
-PREFERRED_HOST="10.42.0.1"
+AP_PROFILE="PRI_pan_tilt_2"
 REMOTE_USER="admin"
 SSH_CONNECT_TIMEOUT_SECONDS=3
-NMCLI_ACTIVATION_TIMEOUT_SECONDS=5
+NMCLI_ACTIVATION_TIMEOUT_SECONDS=20
+PRIMARY_HOST_CHECK_ATTEMPTS=3
+PRIMARY_REMOTE_HOSTS=(
+    "10.43.0.1"
+    "10.42.0.1"
+)
 REMOTE_HOSTS=(
-    "10.42.0.120"
+    "10.43.0.120"
     "192.168.0.120"
     "192.168.0.122"
     "10.42.0.163"
@@ -96,10 +100,25 @@ try_remote_host() {
     return 1
 }
 
+try_primary_remote_hosts() {
+    local attempt
+    local host
+
+    for ((attempt = 1; attempt <= PRIMARY_HOST_CHECK_ATTEMPTS; ++attempt)); do
+        for host in "${PRIMARY_REMOTE_HOSTS[@]}"; do
+            if try_remote_host "$host"; then
+                printf '%s\n' "$host"
+                return 0
+            fi
+        done
+    done
+
+    return 1
+}
+
 previous_wifi_profile=$(active_wifi_profile)
 if activate_access_point_client; then
-    if try_remote_host "$PREFERRED_HOST"; then
-        printf '%s\n' "$PREFERRED_HOST"
+    if try_primary_remote_hosts; then
         exit 0
     fi
 fi
@@ -116,7 +135,7 @@ if [[ -n "$requested_host" ]] && try_remote_host "$requested_host"; then
 fi
 
 for host in "${REMOTE_HOSTS[@]}"; do
-    if [[ "$host" == "$requested_host" || "$host" == "$PREFERRED_HOST" ]]; then
+    if [[ "$host" == "$requested_host" ]]; then
         continue
     fi
     if try_remote_host "$host"; then
