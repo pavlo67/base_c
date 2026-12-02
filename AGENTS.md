@@ -45,16 +45,12 @@ AGENTS.md в git-підмодулях — це копії кореневого A
 
 ## Coding style
 
-Перед написанням або зміною програмного коду спочатку шукай відповідні готові helper-функції в `lib/` і `hardware/`. 
-
-For every new function, ask: - Is it's not tightly coupled to one function and reusable outside this file? If the answer is yes,
-move it to `lib/` or `hardware/` as appropriate. In particular, CSV/text helpers, bool/string conversion helpers, math helpers,
-filesystem helpers, and small formatting helpers are reusable and should be moved to common directories by default unless proven otherwise.
-
 Надавай перевагу паттернам, які вже присутні в проєкті, над можливими новими конвенціями.
 
-Before finalizing, move all new reusable helpers from app/local files to `lib/` or `hardware/`. Treat string conversion, math, filesystem, and formatting
-helpers as reusable by default. 
+Перед написанням або зміною програмного коду спочатку шукай відповідні готові helper-функції в `lib/` і `hardware/`.  For every new function, ask: 
+- Is it's not tightly coupled to one function and reusable outside this file? If the answer is yes, move it to `lib/` or `hardware/` as appropriate. 
+- In particular, CSV/text helpers, bool/string conversion helpers, math helpers, filesystem helpers, and small formatting helpers are reusable and 
+- should be moved to common directories by default unless proven otherwise.
 
 Функція `main()` в`main.cpp` записується першою — після всіх #include, констант, типів, статичних змінних і декларацій хелперів (без body). 
 Аналогічно і в инших cpp-файлах — спершу декларації, потім основні змістовні функції/методи, а всі хелпери — в кінці файлу. 
@@ -66,18 +62,18 @@ Never create overloaded functions or methods. Every function or method must have
 regardless of differences in parameter types, parameter count, qualifiers, or return type. If two operations require 
 different signatures, give them different, descriptive names.
 
-Guard platform-specific code, including its headers, with platform preprocessor macros so that it is active only on its target platform.
-
-Не використовуй std::cout, std::cerr в основному коді системи — скрізь користуємось тільки printf().  
-
-Don't use CLI parameters in apps unless explicitly required by the task — define all parameters as constants in main.cpp.
-
-Compile definitions не слід визначати в CMakeLists.txt, за винятком тих, значення яких генерує сам cmake в процесі виконання. 
-Коли потрібна wide-range константа, її місце — в defines_<PROJECT_ALIAS>.h і в defines_<PROJECT_ALIAS>_example.h в корені проєкту.  
+Не використовуй std::cout, std::cerr в основному коді системи — скрізь користуємось тільки printf().
 
 Wrap all single-statement `if`/`for`/`while` bodies in curly braces, for example:
 
     if (<CONDITION>) { continue; }
+
+Скрізь, де "return 0/1" означають успіх/невдачу, пишемо, відповідно: "return EXIT_SUCCESS;" або "return EXIT_FAILURE;"
+
+Compile definitions не слід визначати в CMakeLists.txt, за винятком тих, значення яких генерує сам cmake в процесі виконання.
+Коли потрібна wide-range константа, її місце — в defines_<PROJECT_ALIAS>.h і в defines_<PROJECT_ALIAS>_example.h в корені проєкту.
+
+Guard platform-specific code, including its headers, with platform preprocessor macros so that it is active only on its target platform.
 
 #if слід розміщати з "поточним" відступом, а його вміст — зі стандартним "відступом + 1". наприклад:
 
@@ -88,7 +84,8 @@ Wrap all single-statement `if`/`for`/`while` bodies in curly braces, for example
         #endif
     }
 
-Скрізь, де "return 0/1" означають успіх/невдачу, пишемо, відповідно: "return EXIT_SUCCESS;" або "return EXIT_FAILURE;"
+Don't use CLI parameters in apps unless explicitly required by the task — define all parameters as constants in main.cpp.
+
 
 ## Обробка помилок
 
