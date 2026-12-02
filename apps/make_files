@@ -2,11 +2,10 @@
 set -euo pipefail
 
 REPOSITORY_DIR="/home/pavlo/0/partner/pan_tilt/base"
-COMPONENT="files"
-BIN_LINK="/home/pavlo/bin/files"
+APP="files"
+INSTALL_PREFIX="$REPOSITORY_DIR/_build/apps-install/$APP"
+LINK_DIR="${HOME}/bin"
 
-printf 'Parameters:\n\tCOMPONENT=%s\n\tREPOSITORY_DIR=%s\n\tBIN_LINK=%s\n\n' "$COMPONENT" "$REPOSITORY_DIR" "$BIN_LINK"
+printf 'Parameters:\n\tAPP=%s\n\tREPOSITORY_DIR=%s\n\tINSTALL_PREFIX=%s\n\tLINK_DIR=%s\n\n' "$APP" "$REPOSITORY_DIR" "$INSTALL_PREFIX" "$LINK_DIR"
 
-make -C "$REPOSITORY_DIR/apps" build COMPONENT="$COMPONENT"
-mkdir -p /home/pavlo/bin
-ln -sfn "$REPOSITORY_DIR/_build/apps/$COMPONENT/app_$COMPONENT" "$BIN_LINK"
+make -C "$REPOSITORY_DIR/apps" install APP="$APP" INSTALL_PREFIX="$INSTALL_PREFIX" LINK_DIR="$LINK_DIR"

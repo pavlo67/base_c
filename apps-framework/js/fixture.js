@@ -17,10 +17,10 @@ export async function fixture(component) {
     }
     const port = component === 'files' ? 18081 : 18082;
     const base = `http://127.0.0.1:${port}`;
-    const buildDirectory = process.env.APP_BUILD_DIR || '../_build/apps';
-    const distributionDirectory = process.env.APP_DIST_DIR || '../_build/apps-dist';
-    const serverProcess = spawn(resolve(buildDirectory, component, `app_${component}`), [
-        root, resolve(distributionDirectory, component), String(port)
+    const executable = process.env.APP_EXECUTABLE || resolve('../_build/apps', component, `app_${component}`);
+    const distributionDirectory = process.env.APP_DIST_DIRECTORY || resolve('../_build/apps-dist', component);
+    const serverProcess = spawn(executable, [
+        root, distributionDirectory, String(port)
     ], { stdio: 'ignore' });
     let failure;
     serverProcess.on('error', error => { failure = error; });

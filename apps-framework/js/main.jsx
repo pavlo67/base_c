@@ -1,10 +1,10 @@
 import { render } from 'preact';
-import { Controller } from '@component/controller.js';
-import './style.css';
+import { Shell } from '@app-shell/main.jsx';
+import '@app-style';
 
 render(
     <main>
-        <Controller />
+        <Shell />
     </main>,
     document.getElementById('app')
 );

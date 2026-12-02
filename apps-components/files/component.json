@@ -1,0 +1,12 @@
+{
+    "backend": {
+        "cpp": {
+            "header": "model.hpp",
+            "register": "register_files"
+        }
+    },
+    "frontend": {
+        "controller": "controller.js",
+        "view": "view.jsx"
+    }
+}

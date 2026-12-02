@@ -11,26 +11,40 @@ const preactAliases = {
     'preact/jsx-dev-runtime': requireFrameworkDependency.resolve('preact/jsx-dev-runtime'),
     preact: requireFrameworkDependency.resolve('preact')
 };
-const jsDirectory = process.env.JS_DIR || fileURLToPath(new URL('.', import.meta.url));
+const jsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(jsDirectory, '../..');
 const frameworkDirectory = resolve(jsDirectory, '..');
-const component = process.env.COMPONENT || 'files';
-const componentsDirectory = process.env.COMPONENTS_DIR || resolve(root, 'apps-components');
-const distributionDirectory = process.env.APP_DIST_DIR || resolve(root, '_build', 'apps-dist', component);
+const component = process.env.APP_COMPONENT || 'files';
+const componentsDirectory = resolve(root, 'apps-components');
+const sourceDirectory = process.env.APP_SOURCE_DIRECTORY || jsDirectory;
+const distributionDirectory = process.env.APP_DIST_DIRECTORY || resolve(root, '_build', 'apps-dist', component);
+const mainFile = process.env.APP_MAIN_FILE || resolve(jsDirectory, 'main.jsx');
+const indexFile = process.env.APP_INDEX_FILE || resolve(jsDirectory, 'index.html');
+const styleFile = process.env.APP_STYLE_FILE || resolve(jsDirectory, 'style.css');
+const shell = process.env.APP_SHELL || 'single-panel';
 if (!['files', 'images'].includes(component)) {
     throw Error('Unknown component');
 }
 
 export default defineConfig(({ command, mode }) => ({
-    root: mode === 'test' ? componentsDirectory : jsDirectory,
+    root: mode === 'test' ? componentsDirectory : sourceDirectory,
     plugins: [preact()],
     resolve: {
-        alias: { '@component': resolve(componentsDirectory, component), ...preactAliases }
+        alias: {
+            '@app-component': resolve(componentsDirectory, component),
+            '@app-shell': resolve(jsDirectory, 'shells', shell),
+            '@app-style': styleFile,
+            ...preactAliases
+        }
     },
     server: {
         fs: { allow: [jsDirectory, componentsDirectory, frameworkDirectory] }
     },
-    build: { outDir: distributionDirectory },
+    build: {
+        outDir: distributionDirectory,
+        emptyOutDir: true,
+        rollupOptions: { input: indexFile }
+    },
     test: {
         include: [`${component}/contract.test.js`],
         environment: 'node'

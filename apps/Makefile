@@ -1,23 +1,23 @@
-COMPONENT ?= files
+APP ?= files
 ROOT ?= .
 PORT ?= 8080
+CMAKE ?= cmake
 BASE_DIR := $(abspath ..)
-APP_DIR := $(BASE_DIR)/apps
-FRAMEWORK_DIR := $(BASE_DIR)/apps-framework
-JS_DIR := $(FRAMEWORK_DIR)/js
-COMPONENTS_DIR := $(BASE_DIR)/apps-components
-BUILD_DIR := $(BASE_DIR)/_build/apps/$(COMPONENT)
-DIST_DIR := $(BASE_DIR)/_build/apps-dist/$(COMPONENT)
-.PHONY: build backend frontend run test clean
-build: backend frontend
-backend:
-	cmake -S $(APP_DIR) -B $(BUILD_DIR) -G 'Unix Makefiles' -DCOMPONENT=$(COMPONENT)
+APP_DIR := $(BASE_DIR)/apps/$(APP)
+BUILD_DIR := $(BASE_DIR)/_build/apps/$(APP)
+INSTALL_PREFIX ?= $(BASE_DIR)/_build/apps-install/$(APP)
+LINK_DIR ?= $(HOME)/bin
+.PHONY: build configure install run test clean
+build: configure
 	cmake --build $(BUILD_DIR) --parallel
-frontend:
-	cd $(JS_DIR) && COMPONENT=$(COMPONENT) JS_DIR=$(JS_DIR) COMPONENTS_DIR=$(COMPONENTS_DIR) APP_DIST_DIR=$(DIST_DIR) npx --no-install vite build --config $(JS_DIR)/vite.config.mjs
-run:
-	$(BUILD_DIR)/app_$(COMPONENT) "$(ROOT)" $(DIST_DIR) $(PORT)
+configure:
+	cmake -S $(APP_DIR) -B $(BUILD_DIR) -G 'Unix Makefiles'
+install: build
+	cmake -S $(APP_DIR) -B $(BUILD_DIR) -DAPP_INSTALL_LINK_DIRECTORY=$(LINK_DIR)
+	cmake --install $(BUILD_DIR) --prefix $(INSTALL_PREFIX)
+run: build
+	$(BUILD_DIR)/app_$(APP) "$(ROOT)" $(BUILD_DIR)/dist $(PORT)
 test: build
-	cd $(JS_DIR) && COMPONENT=$(COMPONENT) JS_DIR=$(JS_DIR) COMPONENTS_DIR=$(COMPONENTS_DIR) APP_BUILD_DIR=$(BASE_DIR)/_build/apps APP_DIST_DIR=$(BASE_DIR)/_build/apps-dist npx --no-install vitest run --config $(JS_DIR)/vite.config.mjs
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
 clean:
-	rm -rf $(BASE_DIR)/_build/apps $(BASE_DIR)/_build/apps-dist
+	$(CMAKE) -E rm -rf $(BUILD_DIR) $(INSTALL_PREFIX)

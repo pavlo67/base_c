@@ -1,0 +1,107 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, relative, resolve } from 'node:path';
+
+const requireFrameworkDependency = createRequire(new URL('../js/package.json', import.meta.url));
+const { parse } = requireFrameworkDependency('yaml');
+
+const argumentsByName = readArguments(process.argv.slice(2));
+const manifestPath = requireArgument(argumentsByName, '--manifest');
+const outputDirectory = requireArgument(argumentsByName, '--output');
+const componentsDirectory = requireArgument(argumentsByName, '--components');
+const manifest = readManifest(manifestPath);
+const components = readComponents(manifest.components, componentsDirectory);
+
+validateManifest(manifest, components);
+writeGeneratedFiles(manifestPath, outputDirectory, components, manifest);
+
+function readArguments(argumentsList) {
+    const result = new Map();
+    for (let index = 0; index < argumentsList.length; index += 2) {
+        result.set(argumentsList[index], argumentsList[index + 1]);
+    }
+    return result;
+}
+
+function requireArgument(argumentsByName, name) {
+    const value = argumentsByName.get(name);
+    if (!value) {
+        throw Error(`Missing ${name}`);
+    }
+    return resolve(value);
+}
+
+function readManifest(file) {
+    const manifest = parse(readFileSync(file, 'utf8'));
+    if (!manifest || typeof manifest !== 'object') {
+        throw Error('app.yaml must contain an object');
+    }
+    return manifest;
+}
+
+function readComponents(names, directory) {
+    if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== 'string')) {
+        throw Error('components must be a non-empty list of names');
+    }
+    return names.map(name => {
+        const descriptionPath = resolve(directory, name, 'component.json');
+        if (!existsSync(descriptionPath)) {
+            throw Error(`Unknown component: ${name}`);
+        }
+        return { name, description: JSON.parse(readFileSync(descriptionPath, 'utf8')) };
+    });
+}
+
+function validateManifest(manifest, components) {
+    if (manifest.backend !== 'cpp') {
+        throw Error(`Unsupported backend technology: ${manifest.backend}`);
+    }
+    if (manifest.frontend !== 'preact') {
+        throw Error(`Unsupported frontend technology: ${manifest.frontend}`);
+    }
+    if (manifest.shell !== 'single-panel') {
+        throw Error(`Unsupported shell: ${manifest.shell}`);
+    }
+    if (components.length !== 1) {
+        throw Error('single-panel currently requires exactly one component');
+    }
+    for (const component of components) {
+        if (!component.description.backend?.cpp?.header || !component.description.backend.cpp.register) {
+            throw Error(`Component ${component.name} has no C++ composition description`);
+        }
+        if (!component.description.frontend?.controller || !component.description.frontend?.view) {
+            throw Error(`Component ${component.name} has no frontend composition description`);
+        }
+    }
+}
+
+function writeGeneratedFiles(manifestPath, outputDirectory, components, manifest) {
+    const appDirectory = dirname(manifestPath);
+    const appName = basename(appDirectory);
+    const component = components[0];
+    const componentHeader = relative(outputDirectory, resolve(componentsDirectory, component.name, component.description.backend.cpp.header));
+    const main = `#include \"${componentHeader}\"\n#include \"../../../apps-framework/cpp/app.hpp\"\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n    ${component.description.backend.cpp.register}(server, root);\n}\n`;
+    const cmake = `app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${component.name}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${component.name}\n    SHELL ${manifest.shell}\n)\napp_test()\napp_install()\n`;
+    removeStaleFiles(outputDirectory, new Set(['main.cpp', 'app.cmake']));
+    writeIfChanged(resolve(outputDirectory, 'main.cpp'), main);
+    writeIfChanged(resolve(outputDirectory, 'app.cmake'), cmake);
+}
+
+function removeStaleFiles(directory, expectedFiles) {
+    if (!existsSync(directory)) {
+        mkdirSync(directory, { recursive: true });
+        return;
+    }
+    for (const name of readdirSync(directory)) {
+        if (!expectedFiles.has(name)) {
+            rmSync(resolve(directory, name), { recursive: true, force: true });
+        }
+    }
+}
+
+function writeIfChanged(file, content) {
+    if (existsSync(file) && readFileSync(file, 'utf8') === content) {
+        return;
+    }
+    writeFileSync(file, content);
+}

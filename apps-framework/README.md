@@ -1,21 +1,47 @@
-# Framework draft
+# Apps framework
 
-See [info.md](info.md) for architecture and coding conventions.
+See [info.md](info.md) for the architecture, HTTP conventions and source style.
 
-Requirements: C++17 compiler, CMake, GNU Make, Node.js/npm, JsonCpp development package (e.g. `libjsoncpp-dev` on Debian). cpp-httplib is reused if available as a CMake target/package; otherwise CMake fetches it. Existing JsonCpp CMake targets are reused.
+Requirements: C++17 compiler, CMake 3.20+, Unix Makefiles/GNU Make, Node.js/npm and JsonCpp development files. Install the shared frontend dependencies once:
 
 ```sh
 cd js && npm install
-make -C ../apps build COMPONENT=files
-make -C ../apps run COMPONENT=files ROOT=/absolute/path
-# Open http://127.0.0.1:8080
-make -C ../apps test COMPONENT=files
 ```
 
-Replace `files` with `images` for the other viewer. `PORT` defaults to 8080. The root is read-only and the server binds to loopback. Use absolute ROOT paths because Make runs in `../apps`. Do not expose this draft publicly.
+## Application layout
 
-Framework-only build: `cmake -S cpp -B build -G 'Unix Makefiles' && cmake --build build`.
+Every application is an independent CMake project in `../apps/<name>/`. Components are located in `../apps-components/<name>/` and provide their own CMake target, backend composition description and independent HTTP contract test.
 
-CLion: open `../apps` for the examples, with `-DCOMPONENT=files` or `-DCOMPONENT=images`; open `cpp` for the framework alone.
+`../apps/files` is a Manual application. Its `CMakeLists.txt` calls the framework helpers and `main.cpp` explicitly composes the backend routes.
 
-Tests use fixed local ports 18081/18082 and temporary files. The shared test client currently supports GET only. No dependency lockfile yet. Full builds/tests require external dependencies; see delivery notes.
+`../apps/images` is an Auto application. Its handwritten `CMakeLists.txt` calls the generator, while `app.yaml` declares the supported backend, frontend, shell and selected components. The generator writes only `_generated/main.cpp` and `_generated/app.cmake`; the latter calls the same helpers as a Manual application.
+
+`_apps_template/manual` and `_apps_template/auto` are minimal files to copy into a new application directory. They are not framework build dependencies.
+
+## Build, run, test and install
+
+From `base`:
+
+```sh
+make -C apps build APP=files
+make -C apps run APP=files ROOT=/absolute/path
+make -C apps test APP=files
+make -C apps install APP=files
+```
+
+Use `APP=images` for the generated example. Build output is `_build/apps/<app>`, installation defaults to `_build/apps-install/<app>`, and `install` creates an executable symlink in `~/bin`. Override `INSTALL_PREFIX` or `LINK_DIR` when required. The installed executable finds frontend resources through its installed `share/<app>` directory, so it does not require Node.js or a particular current directory at runtime.
+
+The equivalent direct CMake commands are:
+
+```sh
+cmake -S apps/files -B _build/apps/files -G 'Unix Makefiles'
+cmake --build _build/apps/files
+ctest --test-dir _build/apps/files --output-on-failure
+cmake --install _build/apps/files
+```
+
+Open an individual `apps/<name>` directory in CLion. CMake reconfigures an Auto project after changes to its manifest, component descriptions or generator files. For a Manual project, it uses the same ordinary targets without Node-based source generation.
+
+## From Auto to Manual
+
+Copy the desired files from `_generated/` to the application directory, move the generated `app_backend`, `app_frontend`, `app_test` and `app_install` calls to its handwritten `CMakeLists.txt`, then remove `app_generate()` and the `include(_generated/app.cmake)` line. The resulting application continues to use the identical framework infrastructure.

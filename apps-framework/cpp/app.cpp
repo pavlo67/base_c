@@ -1,28 +1,23 @@
-#include "model.hpp"
+#include "app.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <stdexcept>
-#if defined(COMPONENT_files)
-#include "../apps-components/files/model.hpp"
-#elif defined(COMPONENT_images)
-#include "../apps-components/images/model.hpp"
-#endif
 
 static constexpr int kDefaultPort = 8080;
 
-static const char* componentName();
 static fs::path executablePathFromInvocation(const char* executablePath);
-static fs::path defaultAssetDirectory(const char* executablePath);
+static fs::path defaultAssetDirectory(const char* executablePath, const char* appName);
 
-int main(int argc, char** argv) {
+int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes) {
     try {
         fs::path root;
         fs::path assets;
         int port = kDefaultPort;
         if (argc == 1) {
             root = fs::current_path();
-            assets = defaultAssetDirectory(argv[0]);
+            assets = defaultAssetDirectory(argv[0], appName);
         } else if (argc >= 3) {
             root = fs::canonical(argv[1]);
             assets = argv[2];
@@ -30,40 +25,31 @@ int main(int argc, char** argv) {
                 port = std::stoi(argv[3]);
             }
         } else {
-            printf("ERROR: expected either no arguments or ROOT DIST [PORT]\n");
+            printf("ERROR: expected either no arguments or ROOT DIST [PORT]\\n");
             return EXIT_FAILURE;
         }
         httplib::Server server;
         server.set_default_headers({{"Cache-Control", "no-store"}});
-#if defined(COMPONENT_files)
-        register_files(server, root);
-#elif defined(COMPONENT_images)
-        register_images(server, root);
-#endif
+        registerRoutes(server, root);
         if (!server.set_mount_point("/", assets.string())) {
-            printf("ERROR: cannot mount frontend assets: %s\n", assets.c_str());
+            printf("ERROR: cannot mount frontend assets: %s\\n", assets.c_str());
             return EXIT_FAILURE;
         }
-        printf("http://127.0.0.1:%d\n", port);
+        printf("http://127.0.0.1:%d\\n", port);
         return server.listen("127.0.0.1", port) ? EXIT_SUCCESS : EXIT_FAILURE;
-    } catch (const std::exception& e) {
-        printf("ERROR: %s\n", e.what());
+    } catch (const std::exception& error) {
+        printf("ERROR: %s\\n", error.what());
         return EXIT_FAILURE;
     }
 }
 
-static const char* componentName() {
-#if defined(COMPONENT_files)
-    return "files";
-#elif defined(COMPONENT_images)
-    return "images";
-#endif
-}
-
-static fs::path defaultAssetDirectory(const char* executablePath) {
+static fs::path defaultAssetDirectory(const char* executablePath, const char* appName) {
     auto executable = executablePathFromInvocation(executablePath);
-    auto buildDirectory = executable.parent_path().parent_path().parent_path();
-    return buildDirectory / "apps-dist" / componentName();
+    auto installedAssets = executable.parent_path().parent_path() / "share" / appName;
+    if (fs::is_directory(installedAssets)) {
+        return installedAssets;
+    }
+    return APP_FRONTEND_BUILD_DIRECTORY;
 }
 
 static fs::path executablePathFromInvocation(const char* executablePath) {

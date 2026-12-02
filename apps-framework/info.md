@@ -7,7 +7,7 @@ This repository is a draft reusable framework for small, component-oriented appl
 - Build reusable, independent vertical components, each containing its backend, frontend, contract and tests.
 - Standardize the application shell, UI conventions, HTTP interaction, build commands and test infrastructure, not the application-specific logic.
 - Keep the backend and frontend independently replaceable. In particular, a future C++ to Go migration must not require changing the HTTP contract or its independent tests; JS/JSX to TS/TSX should be possible without replacing the frontend build infrastructure.
-- The root builds a reusable framework library only. Components and apps are examples and are not dependencies of the framework. Avoid plugin discovery, code generation, generic base classes and global state management unless a concrete requirement arises.
+- The root builds a reusable framework library only. Components and apps are examples and are not dependencies of the framework. Avoid plugin discovery, generic base classes and global state management unless a concrete requirement arises. Optional generation may produce ordinary application source files from an application manifest; it is never required by a Manual application and is not a replacement build system.
 
 ## 2. Component architecture (MVC-inspired)
 
@@ -91,7 +91,7 @@ Endpoint keys consist of HTTP method and component-relative path. `query` descri
 
 **Provisional binary extension:** the image viewer draft uses `binary: [image/png, image/jpeg, image/gif, image/webp]` instead of `response` for image bytes. It is an explicit exception to JSON, not a finalized general contract feature. Do not generalize it without agreement.
 
-OpenAPI may later be generated from these contracts if useful. It is not a source-of-truth requirement. Do not introduce code generation at this stage.
+OpenAPI may later be generated from these contracts if useful. It is not a source-of-truth requirement. Application source generation is limited to optional composition from `app.yaml`; it does not use contracts as input and does not alter this rule.
 
 ## 6. Testing and validation
 
@@ -107,8 +107,12 @@ OpenAPI may later be generated from these contracts if useful. It is not a sourc
 ```text
 cpp/                        # framework C++ utilities
   CMakeLists.txt            # framework static library only
+  app.cpp
+  app.hpp
   model.cpp
   model.hpp
+cmake/                       # CMake helpers used by independent applications
+generator/                   # optional app.yaml generator
 js/                         # shared JavaScript utilities and application frontend
   fixture.js
   http.js
@@ -118,44 +122,49 @@ js/                         # shared JavaScript utilities and application fronte
   testing.js
   vite.config.mjs
   package.json              # shared npm dependencies
-../apps-components/         # application components
-  files/
-  images/
-../apps/                     # example application composition and builds
-  CMakeLists.txt
+_apps_template/              # copyable Manual and Auto examples
+../apps-components/          # application components, each with its own target
+  files/CMakeLists.txt
+  images/CMakeLists.txt
+../apps/                     # independent application projects and Make entry point
   Makefile
-  main.cpp
+  files/CMakeLists.txt       # Manual example
+  images/CMakeLists.txt      # Auto example
 info.md
 README.md
 ```
 
-The root CMake project exports `app_framework` and never selects or compiles an example. Applications consume it with `add_subdirectory` and link the target. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library. The app owns component selection and its own entry points, UI styles, Vite configuration and example test fixtures. The root npm manifest supplies shared dependencies to the framework and examples; it contains no example build commands.
+The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
+
+`app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. The standard Vite setup uses the explicitly supplied frontend file first, then a same-named application file, then the framework file. The current `single-panel` shell composes one frontend component through Vite aliases; complex layouts are intentionally not predesigned.
+
+An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend`, `shell` and `components`. Each component's `component.json` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files. CMake runs it during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
 
 From the repository root:
 
 ```sh
 cd js && npm install
-make -C ../apps build COMPONENT=files
-make -C ../apps run COMPONENT=files ROOT=/path/to/files
-make -C ../apps test COMPONENT=files
-make -C ../apps build COMPONENT=images
-make -C ../apps run COMPONENT=images ROOT=/path/to/photos
-make -C ../apps test COMPONENT=images
+make -C ../apps build APP=files
+make -C ../apps run APP=files ROOT=/path/to/files
+make -C ../apps test APP=files
+make -C ../apps install APP=files
+make -C ../apps build APP=images
+make -C ../apps test APP=images
 ```
 
-Open `../apps` as the CMake project in CLion to build examples; use profiles with `-DCOMPONENT=files` or `-DCOMPONENT=images` and Unix Makefiles. Open the root to work on the framework alone. Outputs are `../_build/apps/<component>` and `../_build/apps-dist/<component>`. Only the selected component is compiled and bundled. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
+Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>`; its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
 
 ## 8. Reference components and scope
 
 - `files`: single-panel Norton Commander-style read-only directory listing and directory navigation.
 - `images`: display an image and navigate to the previous/next image in the current directory.
-- Shell selects the component through build flags, not a runtime plugin selector.
+- The application selects components at configuration time; the shell is a frontend composition component, not a runtime plugin selector.
 - Draft implementation choices: explicit filesystem root at launch; loopback server; relative paths; lexical image ordering, no wraparound, JPEG/PNG/GIF/WebP. No file modification or deletion. These are reference-app choices, not universal framework rules.
 - Treat filesystem paths as untrusted. Enforce root containment, including symlinks; do not expose arbitrary files. The draft is not hardened against hostile users or concurrent filesystem changes. Do not expose it publicly without addressing those limitations.
 
 ## 9. Current draft versus target architecture
 
-The initial source draft is not an end-to-end verified release. The current shared test client implements GET only; POST/DELETE, empty 200 responses, generalized query decoding and error validation are architectural requirements or proposed extensions, not claims of completed support. The binary contract extension is provisional. There is no dependency lockfile yet. See README for operational details. Verify build and tests before claiming success; report failures and limitations explicitly.
+The shared test client currently implements GET only; POST/DELETE, empty 200 responses, generalized query decoding and error validation are architectural requirements or proposed extensions, not claims of completed support. The binary contract extension is provisional. There is no dependency lockfile yet. Optional source generation currently supports only the checked C++/Preact/single-panel composition and exactly one component; broader layout or component interaction rules require a concrete application need. See README for operational details. Verify build and tests before claiming success; report failures and limitations explicitly.
 
 When evolving this repository, keep changes small, preserve component boundaries and the agreed HTTP conventions, and update contracts and independent tests together with API changes. Do not silently convert proposals in this document into permanent rules.
 
