@@ -2,9 +2,10 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { defineConfig } from 'vite';
+import preact from '@preact/preset-vite';
+
 const requireFrameworkDependency = createRequire(new URL('./package.json', import.meta.url));
-const { defineConfig } = requireFrameworkDependency('vite');
-const preact = requireFrameworkDependency('@preact/preset-vite').default;
 const preactAliases = {
     'preact/hooks': requireFrameworkDependency.resolve('preact/hooks'),
     'preact/jsx-runtime': requireFrameworkDependency.resolve('preact/jsx-runtime'),
@@ -45,7 +46,7 @@ export default defineConfig(({ command, mode }) => ({
         rollupOptions: { input: indexFile }
     },
     test: {
-        include: [`${component}/contract.test.js`],
+        include: ['contract.test.js'],
         environment: 'node'
     }
 }));

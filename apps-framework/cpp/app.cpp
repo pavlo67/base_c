@@ -11,6 +11,11 @@ static fs::path executablePathFromInvocation(const char* executablePath);
 static fs::path defaultAssetDirectory(const char* executablePath, const char* appName);
 
 int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes) {
+    return runAppWithStartupParameters(argc, argv, appName, registerRoutes, {});
+}
+
+int runAppWithStartupParameters(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes,
+        const std::vector<AppStartupParameter>& startupParameters) {
     try {
         fs::path root;
         fs::path assets;
@@ -35,6 +40,11 @@ int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registe
             printf("ERROR: cannot mount frontend assets: %s\n", assets.c_str());
             return EXIT_FAILURE;
         }
+        printf("START:\n");
+        for (const AppStartupParameter& parameter : startupParameters) {
+            printf("\t%s=%s\n", parameter.name.c_str(), parameter.value.c_str());
+        }
+        printf("\tapp=%s\n\troot=%s\n\tassets=%s\n\tport=%d\n\n", appName, root.c_str(), assets.c_str(), port);
         printf("http://127.0.0.1:%d\n", port);
         return server.listen("127.0.0.1", port) ? EXIT_SUCCESS : EXIT_FAILURE;
     } catch (const std::exception& error) {
