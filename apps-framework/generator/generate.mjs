@@ -8,9 +8,9 @@ const { parse } = requireFrameworkDependency('yaml');
 const argumentsByName = readArguments(process.argv.slice(2));
 const manifestPath = requireArgument(argumentsByName, '--manifest');
 const outputDirectory = requireArgument(argumentsByName, '--output');
-const componentsDirectory = requireArgument(argumentsByName, '--components');
+const componentDirectories = requireArguments(argumentsByName, '--components-directory');
 const manifest = readManifest(manifestPath);
-const components = readComponents(manifest.components, componentsDirectory);
+const components = readComponents(manifest.components, componentDirectories);
 
 validateManifest(manifest, components);
 writeGeneratedFiles(manifestPath, outputDirectory, components, manifest);
@@ -18,17 +18,30 @@ writeGeneratedFiles(manifestPath, outputDirectory, components, manifest);
 function readArguments(argumentsList) {
     const result = new Map();
     for (let index = 0; index < argumentsList.length; index += 2) {
-        result.set(argumentsList[index], argumentsList[index + 1]);
+        const name = argumentsList[index];
+        const value = argumentsList[index + 1];
+        if (!value) {
+            throw Error(`Missing value for ${name}`);
+        }
+        result.set(name, [...(result.get(name) || []), value]);
     }
     return result;
 }
 
 function requireArgument(argumentsByName, name) {
-    const value = argumentsByName.get(name);
+    const value = argumentsByName.get(name)?.[0];
     if (!value) {
         throw Error(`Missing ${name}`);
     }
     return resolve(value);
+}
+
+function requireArguments(argumentsByName, name) {
+    const values = argumentsByName.get(name);
+    if (!values || values.length === 0) {
+        throw Error(`Missing ${name}`);
+    }
+    return values.map(value => resolve(value));
 }
 
 function readManifest(file) {
@@ -39,16 +52,21 @@ function readManifest(file) {
     return manifest;
 }
 
-function readComponents(names, directory) {
+function readComponents(names, directories) {
     if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== 'string')) {
         throw Error('components must be a non-empty list of names');
     }
     return names.map(name => {
-        const descriptionPath = resolve(directory, name, 'component.json');
-        if (!existsSync(descriptionPath)) {
+        const matchingDirectories = directories.filter(directory => existsSync(resolve(directory, name, 'component.json')));
+        if (matchingDirectories.length === 0) {
             throw Error(`Unknown component: ${name}`);
         }
-        return { name, description: JSON.parse(readFileSync(descriptionPath, 'utf8')) };
+        if (matchingDirectories.length > 1) {
+            throw Error(`Ambiguous component: ${name}`);
+        }
+        const directory = resolve(matchingDirectories[0], name);
+        const descriptionPath = resolve(directory, 'component.json');
+        return { name, directory, description: JSON.parse(readFileSync(descriptionPath, 'utf8')) };
     });
 }
 
@@ -79,8 +97,8 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, manifest
     const appDirectory = dirname(manifestPath);
     const appName = basename(appDirectory);
     const component = components[0];
-    const componentHeader = relative(outputDirectory, resolve(componentsDirectory, component.name, component.description.backend.cpp.header));
-    const main = `#include \"${componentHeader}\"\n#include \"../../../apps-framework/cpp/app.hpp\"\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n    ${component.description.backend.cpp.register}(server, root);\n}\n`;
+    const componentHeader = relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header));
+    const main = `#include \"${componentHeader}\"\n#include \"../../../apps-framework/cpp/app.hpp\"\n#include <httplib.h>\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n    ${component.description.backend.cpp.register}(server, root);\n}\n`;
     const cmake = `app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${component.name}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${component.name}\n    SHELL ${manifest.shell}\n)\napp_test()\napp_install()\n`;
     const makeAndInstall = [
         '#!/usr/bin/env bash',

@@ -1,5 +1,6 @@
 #include "../../../apps-components/images/model.hpp"
 #include "../../../apps-framework/cpp/app.hpp"
+#include <httplib.h>
 
 static void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);
 

@@ -1,5 +1,6 @@
 #include "../../apps-framework/cpp/app.hpp"
-#include "../../apps-components/files/model.hpp"
+#include <httplib.h>
+#include "model.hpp"
 
 static void registerFilesRoutes(httplib::Server& server, const fs::path& root);
 

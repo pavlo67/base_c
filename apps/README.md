@@ -10,7 +10,7 @@ cd apps-framework/js && npm install
 
 ## Application layout
 
-Every application is an independent CMake project in `../apps/<name>/`. Components are located in `../apps-components/<name>/` and provide their own CMake target, backend composition description and independent HTTP contract test.
+Every application is an independent CMake project in `../apps/<name>/`. Component locations are supplied explicitly through `APP_COMPONENTS_DIRECTORIES`; the `Makefile` defaults `COMPONENTS_DIRECTORIES` to `../apps-components`. A component provides its own CMake target, backend composition description and independent HTTP contract test.
 
 `files` is a Manual application. Its `CMakeLists.txt` calls the framework helpers and `main.cpp` explicitly composes the backend routes.
 
@@ -24,16 +24,24 @@ From `base`:
 
 ```sh
 make -C apps build APP=files
-make -C apps run APP=files ROOT=/absolute/path
+make -C apps run APP=files ROOT=<absolute path for view>
 make -C apps test APP=files
 make -C apps install APP=files
 ```
+
+Use additional or alternative component roots when preparing an application:
+
+```sh
+make -C apps build APP=files COMPONENTS_DIRECTORIES='/absolute/path/to/components;/another/components-root'
+```
+
+An application may set `APP_COMPONENTS_DIRECTORIES` before including `App.cmake` to override the Makefile default.
 
 From `apps`, use its Makefile directly:
 
 ```sh
 make build APP=files
-make run APP=files ROOT=/absolute/path
+make run APP=files ROOT=<absolute path for view>
 make test APP=files
 make install APP=files
 ```

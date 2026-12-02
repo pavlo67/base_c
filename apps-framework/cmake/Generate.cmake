@@ -9,14 +9,23 @@ function(app_generate)
     get_filename_component(outputPath "${APP_OUTPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     find_program(APP_GENERATOR_NODE_EXECUTABLE node REQUIRED)
     file(GLOB generatorFiles CONFIGURE_DEPENDS "${APP_FRAMEWORK_DIRECTORY}/generator/*")
-    file(GLOB componentDescriptions CONFIGURE_DEPENDS "${APP_COMPONENTS_DIRECTORY}/*/component.json")
+    if(NOT APP_COMPONENTS_DIRECTORIES)
+        message(FATAL_ERROR "app_generate ERROR: APP_COMPONENTS_DIRECTORIES is required")
+    endif()
+    set(componentDescriptions)
+    set(componentDirectoryArguments)
+    foreach(componentRoot IN LISTS APP_COMPONENTS_DIRECTORIES)
+        file(GLOB componentDescriptionsInRoot CONFIGURE_DEPENDS "${componentRoot}/*/component.json")
+        list(APPEND componentDescriptions ${componentDescriptionsInRoot})
+        list(APPEND componentDirectoryArguments --components-directory "${componentRoot}")
+    endforeach()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
         "${manifestPath}" ${generatorFiles} ${componentDescriptions})
     execute_process(
         COMMAND "${APP_GENERATOR_NODE_EXECUTABLE}" "${APP_FRAMEWORK_DIRECTORY}/generator/generate.mjs"
             --manifest "${manifestPath}"
             --output "${outputPath}"
-            --components "${APP_COMPONENTS_DIRECTORY}"
+            ${componentDirectoryArguments}
         RESULT_VARIABLE generatorResult
         OUTPUT_VARIABLE generatorOutput
         ERROR_VARIABLE generatorError

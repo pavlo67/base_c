@@ -2,7 +2,28 @@ include_guard(GLOBAL)
 enable_testing()
 
 get_filename_component(APP_FRAMEWORK_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-get_filename_component(APP_COMPONENTS_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/../apps-components" ABSOLUTE)
+
+function(app_find_component_directory component outputVariable)
+    if(NOT APP_COMPONENTS_DIRECTORIES)
+        message(FATAL_ERROR "app_find_component_directory ERROR: APP_COMPONENTS_DIRECTORIES is required")
+    endif()
+    set(componentDirectories)
+    foreach(componentRoot IN LISTS APP_COMPONENTS_DIRECTORIES)
+        get_filename_component(componentDirectory "${componentRoot}/${component}" ABSOLUTE)
+        if(EXISTS "${componentDirectory}/CMakeLists.txt")
+            list(APPEND componentDirectories "${componentDirectory}")
+        endif()
+    endforeach()
+    list(LENGTH componentDirectories componentDirectoryCount)
+    if(componentDirectoryCount EQUAL 0)
+        message(FATAL_ERROR "app_find_component_directory ERROR: unknown component ${component} in APP_COMPONENTS_DIRECTORIES")
+    endif()
+    if(componentDirectoryCount GREATER 1)
+        message(FATAL_ERROR "app_find_component_directory ERROR: component ${component} is ambiguous in APP_COMPONENTS_DIRECTORIES")
+    endif()
+    list(GET componentDirectories 0 componentDirectory)
+    set(${outputVariable} "${componentDirectory}" PARENT_SCOPE)
+endfunction()
 
 function(app_backend)
     cmake_parse_arguments(APP "" "TECHNOLOGY;ENTRY" "COMPONENTS" ${ARGN})
@@ -16,17 +37,17 @@ function(app_backend)
         add_subdirectory("${APP_FRAMEWORK_DIRECTORY}/cpp" "${CMAKE_BINARY_DIR}/app_framework")
     endif()
     foreach(component IN LISTS APP_COMPONENTS)
-        if(NOT EXISTS "${APP_COMPONENTS_DIRECTORY}/${component}/CMakeLists.txt")
-            message(FATAL_ERROR "app_backend ERROR: unknown component: ${component}")
-        endif()
+        app_find_component_directory("${component}" componentDirectory)
         if(NOT TARGET app_component_${component})
-            add_subdirectory("${APP_COMPONENTS_DIRECTORY}/${component}" "${CMAKE_BINARY_DIR}/components/${component}")
+            add_subdirectory("${componentDirectory}" "${CMAKE_BINARY_DIR}/components/${component}")
         endif()
     endforeach()
     set(appTarget "app_${PROJECT_NAME}")
     add_executable(${appTarget} "${APP_ENTRY}")
     target_link_libraries(${appTarget} PRIVATE app_framework)
     foreach(component IN LISTS APP_COMPONENTS)
+        app_find_component_directory("${component}" componentDirectory)
+        target_include_directories(${appTarget} PRIVATE "${componentDirectory}")
         target_link_libraries(${appTarget} PRIVATE "app_component_${component}")
     endforeach()
     set_property(GLOBAL PROPERTY APP_FRAMEWORK_TARGET "${appTarget}")
@@ -46,6 +67,7 @@ function(app_frontend)
         message(FATAL_ERROR "app_frontend ERROR: the current single-panel shell needs exactly one component")
     endif()
     list(GET APP_COMPONENTS 0 component)
+    app_find_component_directory("${component}" componentDirectory)
     if(NOT EXISTS "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx")
         message(FATAL_ERROR "app_frontend ERROR: unsupported shell: ${APP_SHELL}")
     endif()
@@ -91,6 +113,7 @@ function(app_frontend)
         OUTPUT "${frontendStamp}"
         COMMAND "${CMAKE_COMMAND}" -E env
             "APP_COMPONENT=${component}"
+            "APP_COMPONENT_DIRECTORY=${componentDirectory}"
             "APP_SHELL=${APP_SHELL}"
             "APP_SOURCE_DIRECTORY=${frontendSource}"
             "APP_MAIN_FILE=${selectedMAIN}"
@@ -102,14 +125,15 @@ function(app_frontend)
         DEPENDS
             "${selectedMAIN}" "${selectedINDEX}" "${selectedVITE_CONFIG}" "${selectedSTYLE}"
             "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx"
-            "${APP_COMPONENTS_DIRECTORY}/${component}/controller.js"
-            "${APP_COMPONENTS_DIRECTORY}/${component}/view.jsx"
+            "${componentDirectory}/controller.js"
+            "${componentDirectory}/view.jsx"
         COMMENT "Building ${PROJECT_NAME} frontend"
         VERBATIM
     )
     add_custom_target(app_frontend ALL DEPENDS "${frontendStamp}")
     set_property(GLOBAL PROPERTY APP_FRONTEND_DIRECTORY "${frontendDist}")
     set_property(GLOBAL PROPERTY APP_NODE_EXECUTABLE "${APP_NODE_EXECUTABLE}")
+    set_property(GLOBAL PROPERTY APP_COMPONENT_DIRECTORY "${componentDirectory}")
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     if(appTarget)
         target_compile_definitions(app_framework PRIVATE APP_FRONTEND_BUILD_DIRECTORY="${frontendDist}")
@@ -120,8 +144,9 @@ function(app_test)
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     get_property(frontendDist GLOBAL PROPERTY APP_FRONTEND_DIRECTORY)
     get_property(components GLOBAL PROPERTY APP_FRAMEWORK_COMPONENTS)
+    get_property(componentDirectory GLOBAL PROPERTY APP_COMPONENT_DIRECTORY)
     get_property(nodeExecutable GLOBAL PROPERTY APP_NODE_EXECUTABLE)
-    if(NOT appTarget OR NOT frontendDist OR NOT components)
+    if(NOT appTarget OR NOT frontendDist OR NOT components OR NOT componentDirectory)
         message(FATAL_ERROR "app_test ERROR: call app_backend() and app_frontend() first")
     endif()
     list(LENGTH components componentCount)
@@ -134,7 +159,7 @@ function(app_test)
             run --config "${APP_FRAMEWORK_DIRECTORY}/js/vite.config.mjs")
     set_tests_properties("${PROJECT_NAME}_contract" PROPERTIES
         WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
-        ENVIRONMENT "APP_COMPONENT=${component};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>;APP_DIST_DIRECTORY=${frontendDist}")
+        ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>;APP_DIST_DIRECTORY=${frontendDist}")
 endfunction()
 
 function(app_install)

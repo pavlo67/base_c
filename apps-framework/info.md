@@ -123,7 +123,7 @@ js/                         # shared JavaScript utilities and application fronte
   vite.config.mjs
   package.json              # shared npm dependencies
 _apps_template/              # copyable Manual and Auto examples
-../apps-components/          # application components, each with its own target
+<component-root>/            # explicitly supplied application-component roots
   files/CMakeLists.txt
   images/CMakeLists.txt
 ../apps/                     # independent application projects and Make entry point
@@ -134,7 +134,7 @@ info.md
 README.md
 ```
 
-The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
+The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. `APP_COMPONENTS_DIRECTORIES` explicitly supplies one or more component roots; `../apps/Makefile` provides `../apps-components` as its default. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
 
 `app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. The standard Vite setup uses the explicitly supplied frontend file first, then a same-named application file, then the framework file. The current `single-panel` shell composes one frontend component through Vite aliases; complex layouts are intentionally not predesigned.
 
