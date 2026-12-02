@@ -1,0 +1,12 @@
+{
+    "private": true,
+    "type": "module",
+    "dependencies": {"preact": "^10.26.0"},
+    "devDependencies": {
+        "vite": "^6.1.0",
+        "@preact/preset-vite": "^2.10.0",
+        "vitest": "^3.0.0",
+        "ajv": "^8.17.1",
+        "yaml": "^2.7.0"
+    }
+}

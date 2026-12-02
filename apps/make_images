@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPOSITORY_DIR="/home/pavlo/0/partner/pan_tilt/base"
+COMPONENT="images"
+BIN_LINK="/home/pavlo/bin/images"
+
+printf 'Parameters:\n\tCOMPONENT=%s\n\tREPOSITORY_DIR=%s\n\tBIN_LINK=%s\n\n' "$COMPONENT" "$REPOSITORY_DIR" "$BIN_LINK"
+
+make -C "$REPOSITORY_DIR/apps" build COMPONENT="$COMPONENT"
+mkdir -p /home/pavlo/bin
+ln -sfn "$REPOSITORY_DIR/_build/apps/$COMPONENT/app_$COMPONENT" "$BIN_LINK"

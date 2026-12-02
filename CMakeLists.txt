@@ -110,7 +110,7 @@ add_subdirectory(os/)
 # standalone executable only when `base` is opened as the root project.
 if(NOT TARGET hello)
     add_executable(hello
-            apps/hello.cpp
+            apps/_old/hello.cpp
     )
     set_target_properties(hello PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_probe>")
     target_link_libraries(hello PRIVATE Threads::Threads)
@@ -120,7 +120,7 @@ endif()
 
 if(NOT TARGET num)
     add_executable(num
-            apps/num.cpp
+            apps/_old/num.cpp
             lib/filelib.cpp
             lib/parselib.cpp
     )

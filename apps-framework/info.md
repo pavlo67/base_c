@@ -1,0 +1,170 @@
+# Framework architecture and repository conventions
+
+This repository is a draft reusable framework for small, component-oriented applications, with example components and applications. Preserve the architectural decisions below when modifying it or using it as a template. Keep the framework straightforward and independent of its consumers. Do not silently change agreed conventions; discuss changes first. Sections marked **Proposed** are not binding decisions.
+
+## 1. Goals and boundaries
+
+- Build reusable, independent vertical components, each containing its backend, frontend, contract and tests.
+- Standardize the application shell, UI conventions, HTTP interaction, build commands and test infrastructure, not the application-specific logic.
+- Keep the backend and frontend independently replaceable. In particular, a future C++ to Go migration must not require changing the HTTP contract or its independent tests; JS/JSX to TS/TSX should be possible without replacing the frontend build infrastructure.
+- The root builds a reusable framework library only. Components and apps are examples and are not dependencies of the framework. Avoid plugin discovery, code generation, generic base classes and global state management unless a concrete requirement arises.
+
+## 2. Component architecture (MVC-inspired)
+
+| Part | Responsibility |
+| --- | --- |
+| Model (`model.cpp`, optional `model.hpp`) | Backend domain logic and HTTP handlers. Keep transport and domain logic distinguishable. No knowledge of frontend implementation. |
+| Controller (`controller.js`) | Frontend state, HTTP requests, response processing, errors, events, polling and lifecycle as needed. No JSX rendering. |
+| View (`view.jsx`) | Pure presentation: receive data and callbacks; render UI and forward user events. No direct HTTP requests, endpoint knowledge or business logic. |
+| Contract (`contract.yaml`) | Language-independent description of the public HTTP interface and data structures. |
+| Tests (`contract.test.js`) | Independent black-box tests through the public HTTP interface, using the contract and checking behavior. |
+
+This is a project-specific MVC-inspired division, not a requirement to follow classical MVC terminology. The controller lives on the frontend; the model includes server handlers. Components should not depend on each other's implementation details. The shell is the composition point.
+
+## 3. Technology stack
+
+- Backend: C++ (C++17 in this draft), cpp-httplib, JsonCpp (`json/json.h`).
+- Frontend: JavaScript controller, JSX view, Preact, Vite, npm.
+- Backend build: CMake, Unix Makefiles generator, GNU Make. Retain CMake for CLion integration. No Ninja requirement.
+- Application orchestration: GNU Make in `../apps`. Do not duplicate C++ compilation rules.
+- Tests: Node.js and Vitest, including independent backend HTTP tests. No Python or separate Jest installation.
+- Contracts: YAML containing standard JSON Schema Draft 2020-12; Ajv (2020-12 implementation) and `yaml` for reading/validating contracts in tests.
+- Keep runtime dependencies small. Node.js is a development/build/test dependency, not a requirement for serving the production C++ application.
+
+## 4. HTTP API — agreed permanent conventions
+
+This is an HTTP command/resource API, not an attempt to conform to REST ideology. Do not introduce additional application methods merely to follow REST conventions.
+
+| Method | Meaning | Parameters |
+| --- | --- | --- |
+| GET | Read information without changing application state | URL query; no body |
+| POST | Execute commands, create or change data | JSON body; no query parameters |
+| DELETE | Delete a resource; idempotent effect | URL query; no body |
+
+Only GET, POST and DELETE are used for application operations. HEAD and OPTIONS may be handled as HTTP infrastructure. GET responses may be cacheable under HTTP rules; POST is normally not cached (explicit caching is possible under the standard); DELETE responses are not cacheable. For dynamic application data use `Cache-Control: no-store` as the proposed default. Do not confuse HTTP protocol capabilities with the stricter application conventions above.
+
+**Every successful application operation returns HTTP 200 OK**, regardless of method or whether the response has a body. Do not use 201, 202 or 204 as alternative success codes. When a JSON response schema exists, return JSON conforming to it; when no response is specified, return an empty body with status 200. Clients must not blindly parse an empty body as JSON.
+
+Use HTTP 4xx/5xx for errors. Use a common JSON error object, e.g. `{"code":"INVALID_PATH","message":"Path unavailable"}`. Return successful data directly, without redundant `success`, `ok` or `data` envelopes (unless a field has actual domain meaning). Use `/api/<component>/<endpoint>` to namespace component APIs. JSON requests/responses use `application/json`.
+
+## 5. Contracts
+
+Use a deliberately small subset of standard JSON Schema, not a new schema dialect. Do not require OpenAPI or invent a schema validator. The small HTTP envelope is project-specific; schemas within it are standard.
+
+```yaml
+component: example
+endpoints:
+  GET /state:
+    query:
+      type: object
+      properties:
+        channel: {type: integer, minimum: 0}
+      required: [channel]
+      additionalProperties: false
+    response:
+      type: object
+      properties:
+        enabled: {type: boolean}
+      required: [enabled]
+      additionalProperties: false
+  POST /start:
+    body:
+      type: object
+      properties:
+        channel: {type: integer}
+      required: [channel]
+      additionalProperties: false
+  DELETE /preset:
+    query:
+      type: object
+      properties:
+        id: {type: integer}
+      required: [id]
+      additionalProperties: false
+```
+
+Endpoint keys consist of HTTP method and component-relative path. `query` describes URL parameters; `body` describes JSON request bodies; `response` describes JSON success bodies. The component name supplies the `/api/<component>` prefix. No `body` for GET/DELETE; no `query` for POST. A missing response schema means empty 200 response, except for an explicitly agreed non-JSON extension.
+
+**Proposed initial schema profile:** `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `description`, `$ref`, `$defs`. Avoid composition/conditional keywords (`oneOf`, `anyOf`, `allOf`, etc.) until needed. Explicitly declare required fields and whether extra properties are permitted. References must resolve within a valid schema context; do not assume the outer YAML envelope is a JSON Schema document.
+
+**Proposed query serialization:** scalar string, integer, number and boolean only; URL-encode values; booleans are `true`/`false`. Decode according to schema before validation; reject invalid conversions and ambiguous duplicate parameters. No nested objects or arrays initially. These details were proposed, not separately confirmed.
+
+**Provisional binary extension:** the image viewer draft uses `binary: [image/png, image/jpeg, image/gif, image/webp]` instead of `response` for image bytes. It is an explicit exception to JSON, not a finalized general contract feature. Do not generalize it without agreement.
+
+OpenAPI may later be generated from these contracts if useful. It is not a source-of-truth requirement. Do not introduce code generation at this stage.
+
+## 6. Testing and validation
+
+- Use Vitest in Node.js for backend black-box contract and behavioral tests. Tests must not import or depend on internal C++ implementation. They should remain usable against a Go implementation of the same API.
+- Shared test infrastructure should handle HTTP requests, URL serialization, status checks, Ajv validation and process lifecycle. Validate successful request/response data against the declared schemas; test application behavior separately from schema validity.
+- Include negative tests for invalid input, errors and forbidden operations. Do not prevent intentional invalid requests from reaching the server by always applying client-side validation in negative tests.
+- Tests should support isolated temporary fixtures and a spawned local server; allow an external base URL where appropriate. Never run destructive tests against real user data.
+- Initially automate schema validation in tests only. The backend must still validate untrusted input; manual C++ validation is acceptable. Production schema validation and frontend runtime validation are optional future improvements.
+- Controller and view tests can use Vitest as needed; DOM tests require an appropriate DOM environment. Native C++ unit testing is not covered by Vitest and is not a current requirement.
+
+## 7. Repository layout and build
+
+```text
+cpp/                        # framework C++ utilities
+  CMakeLists.txt            # framework static library only
+  model.cpp
+  model.hpp
+js/                         # shared JavaScript utilities and application frontend
+  fixture.js
+  http.js
+  index.html
+  main.jsx
+  style.css
+  testing.js
+  vite.config.mjs
+  package.json              # shared npm dependencies
+../apps-components/         # application components
+  files/
+  images/
+../apps/                     # example application composition and builds
+  CMakeLists.txt
+  Makefile
+  main.cpp
+info.md
+README.md
+```
+
+The root CMake project exports `app_framework` and never selects or compiles an example. Applications consume it with `add_subdirectory` and link the target. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library. The app owns component selection and its own entry points, UI styles, Vite configuration and example test fixtures. The root npm manifest supplies shared dependencies to the framework and examples; it contains no example build commands.
+
+From the repository root:
+
+```sh
+cd js && npm install
+make -C ../apps build COMPONENT=files
+make -C ../apps run COMPONENT=files ROOT=/path/to/files
+make -C ../apps test COMPONENT=files
+make -C ../apps build COMPONENT=images
+make -C ../apps run COMPONENT=images ROOT=/path/to/photos
+make -C ../apps test COMPONENT=images
+```
+
+Open `../apps` as the CMake project in CLion to build examples; use profiles with `-DCOMPONENT=files` or `-DCOMPONENT=images` and Unix Makefiles. Open the root to work on the framework alone. Outputs are `../_build/apps/<component>` and `../_build/apps-dist/<component>`. Only the selected component is compiled and bundled. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
+
+## 8. Reference components and scope
+
+- `files`: single-panel Norton Commander-style read-only directory listing and directory navigation.
+- `images`: display an image and navigate to the previous/next image in the current directory.
+- Shell selects the component through build flags, not a runtime plugin selector.
+- Draft implementation choices: explicit filesystem root at launch; loopback server; relative paths; lexical image ordering, no wraparound, JPEG/PNG/GIF/WebP. No file modification or deletion. These are reference-app choices, not universal framework rules.
+- Treat filesystem paths as untrusted. Enforce root containment, including symlinks; do not expose arbitrary files. The draft is not hardened against hostile users or concurrent filesystem changes. Do not expose it publicly without addressing those limitations.
+
+## 9. Current draft versus target architecture
+
+The initial source draft is not an end-to-end verified release. The current shared test client implements GET only; POST/DELETE, empty 200 responses, generalized query decoding and error validation are architectural requirements or proposed extensions, not claims of completed support. The binary contract extension is provisional. There is no dependency lockfile yet. See README for operational details. Verify build and tests before claiming success; report failures and limitations explicitly.
+
+When evolving this repository, keep changes small, preserve component boundaries and the agreed HTTP conventions, and update contracts and independent tests together with API changes. Do not silently convert proposals in this document into permanent rules.
+
+## 10. Mandatory source style
+
+- In main.cpp, define main() first, after includes, constants, types, static variables and helper declarations (without bodies). In other .cpp files, put declarations first, primary functions/methods next and helper definitions last.
+- All fields of classes and structs with methods end in an underscore (e.g. original_). Plain structs without methods are exempt.
+- Never create overloaded functions or methods. Every function or method must have a unique name within its scope, regardless of parameter types, count, qualifiers or return type. Use descriptive distinct names. This applies to our code, not third-party APIs.
+- Do not use std::cout or std::cerr in system code; use printf().
+- Always wrap single-statement if/for/while bodies in braces.
+- Use EXIT_SUCCESS and EXIT_FAILURE instead of numeric return codes when expressing process success or failure.
+- Keep JS and JSX source expanded and readable, with four-space indentation.
