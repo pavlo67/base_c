@@ -25,20 +25,20 @@ int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registe
                 port = std::stoi(argv[3]);
             }
         } else {
-            printf("ERROR: expected either no arguments or ROOT DIST [PORT]\\n");
+            printf("ERROR: expected either no arguments or ROOT DIST [PORT]\n");
             return EXIT_FAILURE;
         }
         httplib::Server server;
         server.set_default_headers({{"Cache-Control", "no-store"}});
         registerRoutes(server, root);
         if (!server.set_mount_point("/", assets.string())) {
-            printf("ERROR: cannot mount frontend assets: %s\\n", assets.c_str());
+            printf("ERROR: cannot mount frontend assets: %s\n", assets.c_str());
             return EXIT_FAILURE;
         }
-        printf("http://127.0.0.1:%d\\n", port);
+        printf("http://127.0.0.1:%d\n", port);
         return server.listen("127.0.0.1", port) ? EXIT_SUCCESS : EXIT_FAILURE;
     } catch (const std::exception& error) {
-        printf("ERROR: %s\\n", error.what());
+        printf("ERROR: %s\n", error.what());
         return EXIT_FAILURE;
     }
 }

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 REPOSITORY_DIR="/home/pavlo/0/partner/pan_tilt/base"
-APP="files"
+APP="images"
 INSTALL_PREFIX="$REPOSITORY_DIR/_build/apps-install/$APP"
-LINK_DIR="${HOME}/bin"
+LINK_DIR="$HOME/bin"
 
 printf 'Parameters:\n\tAPP=%s\n\tREPOSITORY_DIR=%s\n\tINSTALL_PREFIX=%s\n\tLINK_DIR=%s\n\n' "$APP" "$REPOSITORY_DIR" "$INSTALL_PREFIX" "$LINK_DIR"
 

@@ -143,7 +143,7 @@ An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`.
 From the repository root:
 
 ```sh
-cd js && npm install
+cd apps-framework/js && npm install
 make -C ../apps build APP=files
 make -C ../apps run APP=files ROOT=/path/to/files
 make -C ../apps test APP=files

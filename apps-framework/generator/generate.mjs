@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, relative, resolve } from 'node:path';
 
@@ -82,9 +82,24 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, manifest
     const componentHeader = relative(outputDirectory, resolve(componentsDirectory, component.name, component.description.backend.cpp.header));
     const main = `#include \"${componentHeader}\"\n#include \"../../../apps-framework/cpp/app.hpp\"\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n    ${component.description.backend.cpp.register}(server, root);\n}\n`;
     const cmake = `app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${component.name}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${component.name}\n    SHELL ${manifest.shell}\n)\napp_test()\napp_install()\n`;
+    const makeAndInstall = [
+        '#!/usr/bin/env bash',
+        'set -euo pipefail',
+        '',
+        `REPOSITORY_DIR=\"${dirname(dirname(appDirectory))}\"`,
+        `APP=\"${appName}\"`,
+        'INSTALL_PREFIX=\"$REPOSITORY_DIR/_build/apps-install/$APP\"',
+        'LINK_DIR=\"$HOME/bin\"',
+        '',
+        "printf 'Parameters:\\n\\tAPP=%s\\n\\tREPOSITORY_DIR=%s\\n\\tINSTALL_PREFIX=%s\\n\\tLINK_DIR=%s\\n\\n' \"$APP\" \"$REPOSITORY_DIR\" \"$INSTALL_PREFIX\" \"$LINK_DIR\"",
+        '',
+        'make -C \"$REPOSITORY_DIR/apps\" install APP=\"$APP\" INSTALL_PREFIX=\"$INSTALL_PREFIX\" LINK_DIR=\"$LINK_DIR\"',
+        ''
+    ].join('\n');
     removeStaleFiles(outputDirectory, new Set(['main.cpp', 'app.cmake']));
     writeIfChanged(resolve(outputDirectory, 'main.cpp'), main);
     writeIfChanged(resolve(outputDirectory, 'app.cmake'), cmake);
+    writeExecutableIfChanged(resolve(appDirectory, 'make_and_install'), makeAndInstall);
 }
 
 function removeStaleFiles(directory, expectedFiles) {
@@ -104,4 +119,9 @@ function writeIfChanged(file, content) {
         return;
     }
     writeFileSync(file, content);
+}
+
+function writeExecutableIfChanged(file, content) {
+    writeIfChanged(file, content);
+    chmodSync(file, 0o755);
 }
