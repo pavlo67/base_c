@@ -1,0 +1,14 @@
+component: images
+endpoints:
+  GET /list:
+    query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
+    response:
+      type: object
+      required: [path, images]
+      additionalProperties: false
+      properties:
+        path: {type: string}
+        images: {type: array, items: {type: string}}
+  GET /content:
+    query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
+    binary: [image/png, image/jpeg, image/gif, image/webp]

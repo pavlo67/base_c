@@ -57,7 +57,7 @@ function readComponents(names, directories) {
         throw Error('components must be a non-empty list of names');
     }
     return names.map(name => {
-        const matchingDirectories = directories.filter(directory => existsSync(resolve(directory, name, 'component.json')));
+        const matchingDirectories = directories.filter(directory => existsSync(resolve(directory, name, 'component.yaml')));
         if (matchingDirectories.length === 0) {
             throw Error(`Unknown component: ${name}`);
         }
@@ -65,8 +65,8 @@ function readComponents(names, directories) {
             throw Error(`Ambiguous component: ${name}`);
         }
         const directory = resolve(matchingDirectories[0], name);
-        const descriptionPath = resolve(directory, 'component.json');
-        return { name, directory, description: JSON.parse(readFileSync(descriptionPath, 'utf8')) };
+        const descriptionPath = resolve(directory, 'component.yaml');
+        return { name, directory, description: parse(readFileSync(descriptionPath, 'utf8')) };
     });
 }
 

@@ -1,5 +1,5 @@
 # Configs
-*.yaml
+machina.yaml
 defines.h
 defines_base.h
 

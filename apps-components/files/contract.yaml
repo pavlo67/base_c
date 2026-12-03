@@ -1,0 +1,20 @@
+component: files
+endpoints:
+  GET /list:
+    query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
+    response:
+      type: object
+      required: [path, entries]
+      additionalProperties: false
+      properties:
+        path: {type: string}
+        entries:
+          type: array
+          items:
+            type: object
+            required: [name, directory, size]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              directory: {type: boolean}
+              size: {type: integer, minimum: 0}
