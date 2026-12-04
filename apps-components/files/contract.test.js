@@ -20,7 +20,9 @@ it('rejects traversal', async () => {
 
 it('lists directories first', async () => {
     const data = await api('list');
-    expect(data.entries.map(entry => entry.name)).toEqual(['sub', 'a.png', 'b.png', 'frames.references.jlist', 'note.txt']);
+    expect(data.entries.map(entry => entry.name)).toEqual([
+        'sub', 'a.png', 'b.png', 'frames.details.jlist', 'frames.references.jlist', 'note.txt'
+    ]);
     expect((await api('list', { path: 'sub' })).entries).toEqual([]);
 });
 
@@ -32,4 +34,9 @@ it('lists Reference records from a references file', async () => {
         refs: [{baseRef: '001/scenes_txt_img', refStart: '00111.jpg', refFinish: '00125.jpg'}]
     }]);
     expect(data.entries[0].info).toContain('"score"');
+});
+
+it('loads selected Reference details separately', async () => {
+    const data = await api('reference-details', { path: 'frames.references.jlist', key: 'frame-1' });
+    expect(data.lines).toEqual([[1, 7, '7/3/5, pos[50+-10 50+-8]']]);
 });

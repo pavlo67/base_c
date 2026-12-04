@@ -51,6 +51,7 @@ static Json::Value list_images(const fs::path& root, const std::string& input) {
     Json::Value result(Json::objectValue);
     auto relative = path.lexically_relative(root).generic_string();
     result["path"] = relative == "." ? "" : relative;
+    result["absolutePath"] = path.generic_string();
     result["images"] = Json::Value(Json::arrayValue);
     for (const auto& name : names) { result["images"].append(name); }
     return result;

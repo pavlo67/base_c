@@ -136,6 +136,7 @@ function(app_frontend)
         DEPENDS
             "${selectedMAIN}" "${selectedINDEX}" "${selectedVITE_CONFIG}" "${selectedSTYLE}"
             "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx"
+            "${APP_FRAMEWORK_DIRECTORY}/js/path.jsx"
             "${componentsModule}" ${frontendComponentSources}
         COMMENT "Building ${PROJECT_NAME} frontend"
         VERBATIM

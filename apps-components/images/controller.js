@@ -24,9 +24,18 @@ export function Controller({ initialParameters = {} }) {
     }, [initialParameters.selectedImagePath]);
 
     useEffect(() => {
+        if (initialParameters.referenceRange) {
+            openReferenceRange(initialParameters.referenceRange);
+        }
+    }, [initialParameters.referenceRange]);
+
+    useEffect(() => {
         const onKeyDown = event => {
             const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
             if (!command) {
+                return;
+            }
+            if (!initialParameters.active) {
                 return;
             }
             event.preventDefault();
@@ -70,6 +79,23 @@ export function Controller({ initialParameters = {} }) {
             }
             setData(nextData);
             await showImage(nextData.path, nextData.images, nextIndex);
+            setError('');
+        } catch (error) {
+            setError(error.message);
+        }
+    }
+
+    async function openReferenceRange(referenceRange) {
+        try {
+            const nextData = await get('images', 'list', { path: referenceRange.path });
+            const firstIndex = nextData.images.indexOf(referenceRange.refStart);
+            const lastIndex = nextData.images.indexOf(referenceRange.refFinish);
+            if (firstIndex < 0 || lastIndex < firstIndex) {
+                throw Error(`Invalid Reference range: ${referenceRange.refStart}..${referenceRange.refFinish}`);
+            }
+            const rangeImages = nextData.images.slice(firstIndex, lastIndex + 1);
+            setData({...nextData, images: rangeImages});
+            await showImage(nextData.path, rangeImages, 0);
             setError('');
         } catch (error) {
             setError(error.message);

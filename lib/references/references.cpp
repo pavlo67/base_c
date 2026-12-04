@@ -98,7 +98,7 @@ bool referenceFromJson(const Json::Value& value, Reference& reference, std::stri
 
 std::string referenceInfoText(const Reference& reference) {
     Json::StreamWriterBuilder builder;
-    builder["indentation"] = "  ";
+    builder["indentation"] = "";
     return Json::writeString(builder, reference.info);
 }
 

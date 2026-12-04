@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useCallback, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { appComponents } from '@app-components';
 
 const MINIMUM_PANEL_PERCENT = 20;
@@ -15,8 +15,15 @@ export function loadComponent(name, parameters = {}) {
 export function Shell() {
     const [leftName, rightName] = Object.keys(appComponents);
     const [leftWidth, setLeftWidth] = useState(50);
+    const [activePanel, setActivePanel] = useState('left');
     const [selectedImagePath, setSelectedImagePath] = useState('');
+    const [referenceRange, setReferenceRange] = useState(null);
     const panelsRef = useRef(null);
+    useEffect(() => {
+        const main = document.querySelector('main');
+        main.classList.add('two-panels-main');
+        return () => main.classList.remove('two-panels-main');
+    }, []);
     const onDividerPointerDown = useCallback(event => {
         event.preventDefault();
         const onPointerMove = moveEvent => {
@@ -32,13 +39,27 @@ export function Shell() {
         addEventListener('pointerup', onPointerUp);
     }, []);
 
-    return <section class="two-panels" ref={panelsRef}>
-        <div class="two-panels__panel" style={{width: `${leftWidth}%`}}>
-            {loadComponent(leftName, {initialParameters: {onImageOpen: setSelectedImagePath}})}
+    return <section class="two-panels" ref={panelsRef} onKeyDown={event => {
+        if (event.key === 'Tab') {
+            event.preventDefault();
+            setActivePanel(panel => panel === 'left' ? 'right' : 'left');
+        }
+    }}>
+        <div class={`two-panels__panel ${activePanel === 'left' ? 'active' : ''}`} style={{width: `${leftWidth}%`}}
+            onPointerDown={() => setActivePanel('left')}>
+            {loadComponent(leftName, {initialParameters: {
+                active: activePanel === 'left',
+                onImageOpen: path => {
+                    setReferenceRange(null);
+                    setSelectedImagePath(path);
+                },
+                onReferenceOpen: setReferenceRange
+            }})}
         </div>
         <div class="two-panels__divider" onPointerDown={onDividerPointerDown} />
-        <div class="two-panels__panel" style={{width: `${100 - leftWidth}%`}}>
-            {loadComponent(rightName, {initialParameters: {selectedImagePath, deferLoad: true}})}
+        <div class={`two-panels__panel ${activePanel === 'right' ? 'active' : ''}`} style={{width: `${100 - leftWidth}%`}}
+            onPointerDown={() => setActivePanel('right')}>
+            {loadComponent(rightName, {initialParameters: {active: activePanel === 'right', selectedImagePath, referenceRange, deferLoad: true}})}
         </div>
     </section>;
 }

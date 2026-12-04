@@ -4,10 +4,11 @@ endpoints:
     query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
     response:
       type: object
-      required: [path, entries]
+      required: [path, absolutePath, entries]
       additionalProperties: false
       properties:
         path: {type: string}
+        absolutePath: {type: string}
         entries:
           type: array
           items:
@@ -23,10 +24,11 @@ endpoints:
     query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
     response:
       type: object
-      required: [path, entries]
+      required: [path, absolutePath, entries]
       additionalProperties: false
       properties:
         path: {type: string}
+        absolutePath: {type: string}
         entries:
           type: array
           items:
@@ -47,3 +49,17 @@ endpoints:
                     baseRef: {type: string}
                     refStart: {type: string}
                     refFinish: {type: string}
+  GET /reference-details:
+    query: {type: object, required: [path, key], properties: {path: {type: string}, key: {type: string}}, additionalProperties: false}
+    response:
+      type: object
+      required: [lines]
+      additionalProperties: false
+      properties:
+        lines:
+          type: array
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {}

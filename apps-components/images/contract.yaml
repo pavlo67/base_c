@@ -4,10 +4,11 @@ endpoints:
     query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
     response:
       type: object
-      required: [path, images]
+      required: [path, absolutePath, images]
       additionalProperties: false
       properties:
         path: {type: string}
+        absolutePath: {type: string}
         images: {type: array, items: {type: string}}
   GET /content:
     query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
