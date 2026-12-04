@@ -15,6 +15,8 @@ export async function fixture(component) {
     for (const name of ['a.png', 'b.png']) {
         writeFileSync(join(root, name), png);
     }
+    writeFileSync(join(root, 'frames.references.jlist'),
+        '["detection_frame","frame-1",{"score":0.9},[["001/scenes_txt_img","00111.jpg","00125.jpg"]]]\n');
     const port = component === 'files' ? 18081 : 18082;
     const base = `http://127.0.0.1:${port}`;
     const executable = process.env.APP_EXECUTABLE || resolve('../_build/apps', component, `app_${component}`);

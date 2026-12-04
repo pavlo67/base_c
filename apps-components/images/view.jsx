@@ -1,4 +1,6 @@
-export function View({ data, index, error, src, onOpen, onPrev, onNext }) {
+import { imageNavigationCommands } from './commands.js';
+
+export function View({ data, index, error, src, onOpen, onNavigate }) {
     return (
         <>
             <header>
@@ -13,8 +15,8 @@ export function View({ data, index, error, src, onOpen, onPrev, onNext }) {
             </header>
             {error && <p class="error">{error}</p>}
             <header>
-                <button disabled={index === 0} onClick={onPrev}>← Previous</button>
-                <button disabled={index + 1 >= data.images.length} onClick={onNext}>Next →</button>
+                <button disabled={!data.images.length} onClick={() => onNavigate('previous')}>{imageNavigationCommands.previous.label}</button>
+                <button disabled={!data.images.length} onClick={() => onNavigate('next')}>{imageNavigationCommands.next.label}</button>
                 <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]}</span>
             </header>
             {src ? <img class="photo" src={src} alt={data.images[index]} /> : <p>No images</p>}

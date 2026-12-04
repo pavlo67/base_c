@@ -1,36 +1,120 @@
 import { h } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import { get, url } from '../../apps-framework/js/http.js';
+import { imageNavigationCommands } from './commands.js';
 import { View } from './view.jsx';
 
-export function Controller() {
+export function Controller({ initialParameters = {} }) {
     const [data, setData] = useState({ path: '', images: [] });
     const [error, setError] = useState('');
     const [index, setIndex] = useState(0);
+    const [src, setSrc] = useState('');
+    const transitionNumber = useRef(0);
 
     useEffect(() => {
-        open(new URLSearchParams(location.search).get('path') || '');
+        if (!initialParameters.selectedImagePath && !initialParameters.deferLoad) {
+            open(initialParameters.path || '');
+        }
     }, []);
+
+    useEffect(() => {
+        if (initialParameters.selectedImagePath) {
+            openSelectedImage(initialParameters.selectedImagePath);
+        }
+    }, [initialParameters.selectedImagePath]);
+
+    useEffect(() => {
+        const onKeyDown = event => {
+            const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
+            if (!command) {
+                return;
+            }
+            event.preventDefault();
+            navigate(command[0]);
+        };
+        addEventListener('keydown', onKeyDown);
+        return () => removeEventListener('keydown', onKeyDown);
+    }, [data, index]);
 
     return h(View, {
         data,
         index,
         error,
-        src: data.images[index] ? url('images', 'content', {
-            path: [data.path, data.images[index]].filter(Boolean).join('/')
-        }) : null,
+        src,
         onOpen: open,
-        onPrev: () => setIndex(i => Math.max(0, i - 1)),
-        onNext: () => setIndex(i => Math.max(0, Math.min(data.images.length - 1, i + 1)))
+        onNavigate: navigate
     });
 
     async function open(path) {
         try {
-            setData(await get('images', 'list', { path }));
-            setIndex(0);
+            const nextData = await get('images', 'list', { path });
+            const range = initialParameters.range || nextData.images;
+            const rangeImages = nextData.images.filter(name => range.includes(name));
+            setData({...nextData, images: rangeImages});
+            await showImage(nextData.path, rangeImages, 0);
             setError('');
         } catch (error) {
             setError(error.message);
         }
+    }
+
+    async function openSelectedImage(selectedImagePath) {
+        const separator = selectedImagePath.lastIndexOf('/');
+        const path = separator < 0 ? '' : selectedImagePath.slice(0, separator);
+        const name = separator < 0 ? selectedImagePath : selectedImagePath.slice(separator + 1);
+        try {
+            const nextData = await get('images', 'list', { path });
+            const nextIndex = nextData.images.indexOf(name);
+            if (nextIndex < 0) {
+                throw Error(`Not an image: ${selectedImagePath}`);
+            }
+            setData(nextData);
+            await showImage(nextData.path, nextData.images, nextIndex);
+            setError('');
+        } catch (error) {
+            setError(error.message);
+        }
+    }
+
+    function navigate(command) {
+        if (data.images.length === 0) {
+            return;
+        }
+        let nextIndex = index;
+        if (command === 'previous') {
+            nextIndex = (index + data.images.length - 1) % data.images.length;
+        } else if (command === 'next') {
+            nextIndex = (index + 1) % data.images.length;
+        } else if (command === 'first') {
+            nextIndex = 0;
+        } else if (command === 'last') {
+            nextIndex = data.images.length - 1;
+        }
+        showImage(data.path, data.images, nextIndex).catch(error => setError(error.message));
+    }
+
+    async function showImage(path, images, nextIndex) {
+        if (!images[nextIndex]) {
+            setIndex(0);
+            setSrc('');
+            return;
+        }
+        const currentTransition = ++transitionNumber.current;
+        const nextSrc = `${url('images', 'content', {path: [path, images[nextIndex]].filter(Boolean).join('/')})}&position=${nextIndex}`;
+        await preloadImage(nextSrc);
+        if (currentTransition !== transitionNumber.current) {
+            return;
+        }
+        setIndex(nextIndex);
+        setSrc(nextSrc);
+    }
+
+    function preloadImage(nextSrc) {
+        return new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = resolve;
+            image.onerror = () => reject(Error('Cannot load image'));
+            image.src = nextSrc;
+        });
     }
 }

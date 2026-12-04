@@ -14,31 +14,30 @@ const preactAliases = {
 };
 const jsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const frameworkDirectory = resolve(jsDirectory, '..');
-const component = process.env.APP_COMPONENT || 'files';
-const componentDirectory = process.env.APP_COMPONENT_DIRECTORY;
+const componentsModule = process.env.APP_COMPONENTS_MODULE || resolve(jsDirectory, 'test-components.jsx');
 const sourceDirectory = process.env.APP_SOURCE_DIRECTORY || jsDirectory;
 const distributionDirectory = process.env.APP_DIST_DIRECTORY;
 const mainFile = process.env.APP_MAIN_FILE || resolve(jsDirectory, 'main.jsx');
 const indexFile = process.env.APP_INDEX_FILE || resolve(jsDirectory, 'index.html');
 const styleFile = process.env.APP_STYLE_FILE || resolve(jsDirectory, 'style.css');
 const shell = process.env.APP_SHELL || 'single-panel';
-if (!componentDirectory || !distributionDirectory) {
-    throw Error('APP_COMPONENT_DIRECTORY and APP_DIST_DIRECTORY are required');
+if (!distributionDirectory) {
+    throw Error('APP_DIST_DIRECTORY is required');
 }
 
 export default defineConfig(({ command, mode }) => ({
-    root: mode === 'test' ? componentDirectory : sourceDirectory,
+    root: mode === 'test' ? process.env.APP_COMPONENT_DIRECTORY : sourceDirectory,
     plugins: [preact()],
     resolve: {
         alias: {
-            '@app-component': componentDirectory,
+            '@app-components': componentsModule,
             '@app-shell': resolve(jsDirectory, 'shells', shell),
             '@app-style': styleFile,
             ...preactAliases
         }
     },
     server: {
-        fs: { allow: [jsDirectory, componentDirectory, frameworkDirectory] }
+        fs: { allow: [jsDirectory, frameworkDirectory, resolve(componentsModule, '..'), process.env.APP_COMPONENT_DIRECTORY].filter(Boolean) }
     },
     build: {
         outDir: distributionDirectory,

@@ -12,9 +12,38 @@ endpoints:
           type: array
           items:
             type: object
-            required: [name, directory, size]
+            required: [name, directory, size, references]
             additionalProperties: false
             properties:
               name: {type: string}
               directory: {type: boolean}
               size: {type: integer, minimum: 0}
+              references: {type: boolean}
+  GET /references:
+    query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
+    response:
+      type: object
+      required: [path, entries]
+      additionalProperties: false
+      properties:
+        path: {type: string}
+        entries:
+          type: array
+          items:
+            type: object
+            required: [name, type, info, refs]
+            additionalProperties: false
+            properties:
+              name: {type: string}
+              type: {type: string}
+              info: {type: string}
+              refs:
+                type: array
+                items:
+                  type: object
+                  required: [baseRef, refStart, refFinish]
+                  additionalProperties: false
+                  properties:
+                    baseRef: {type: string}
+                    refStart: {type: string}
+                    refFinish: {type: string}

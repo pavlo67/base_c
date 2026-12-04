@@ -62,15 +62,16 @@ function(app_frontend)
     if(NOT APP_SHELL OR NOT APP_COMPONENTS)
         message(FATAL_ERROR "app_frontend ERROR: SHELL and COMPONENTS are required")
     endif()
-    list(LENGTH APP_COMPONENTS componentCount)
-    if(NOT componentCount EQUAL 1)
-        message(FATAL_ERROR "app_frontend ERROR: the current single-panel shell needs exactly one component")
-    endif()
-    list(GET APP_COMPONENTS 0 component)
-    app_find_component_directory("${component}" componentDirectory)
     if(NOT EXISTS "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx")
         message(FATAL_ERROR "app_frontend ERROR: unsupported shell: ${APP_SHELL}")
     endif()
+    set(componentDirectories)
+    set(frontendComponentSources)
+    foreach(component IN LISTS APP_COMPONENTS)
+        app_find_component_directory("${component}" componentDirectory)
+        list(APPEND componentDirectories "${componentDirectory}")
+        list(APPEND frontendComponentSources "${componentDirectory}/controller.js" "${componentDirectory}/view.jsx")
+    endforeach()
     if(APP_MAIN)
         set(selectedMAIN "${APP_MAIN}")
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.jsx")
@@ -102,6 +103,17 @@ function(app_frontend)
     find_program(APP_NODE_EXECUTABLE node REQUIRED)
     set(frontendSource "${CMAKE_BINARY_DIR}/frontend-source")
     file(MAKE_DIRECTORY "${frontendSource}")
+    set(componentsModule "${frontendSource}/app-components.jsx")
+    file(WRITE "${componentsModule}" "")
+    foreach(component IN LISTS APP_COMPONENTS)
+        app_find_component_directory("${component}" componentDirectory)
+        file(APPEND "${componentsModule}" "import { Controller as ${component}Controller } from \"${componentDirectory}/controller.js\";\n")
+    endforeach()
+    file(APPEND "${componentsModule}" "\nexport const appComponents = {\n")
+    foreach(component IN LISTS APP_COMPONENTS)
+        file(APPEND "${componentsModule}" "    \"${component}\": ${component}Controller,\n")
+    endforeach()
+    file(APPEND "${componentsModule}" "};\n")
     file(READ "${selectedINDEX}" frontendIndex)
     string(REPLACE "src=\"/main.jsx\"" "src=\"/@fs${selectedMAIN}\"" frontendIndex "${frontendIndex}")
     file(WRITE "${frontendSource}/index.html" "${frontendIndex}")
@@ -112,8 +124,7 @@ function(app_frontend)
     add_custom_command(
         OUTPUT "${frontendStamp}"
         COMMAND "${CMAKE_COMMAND}" -E env
-            "APP_COMPONENT=${component}"
-            "APP_COMPONENT_DIRECTORY=${componentDirectory}"
+            "APP_COMPONENTS_MODULE=${componentsModule}"
             "APP_SHELL=${APP_SHELL}"
             "APP_SOURCE_DIRECTORY=${frontendSource}"
             "APP_MAIN_FILE=${selectedMAIN}"
@@ -125,15 +136,14 @@ function(app_frontend)
         DEPENDS
             "${selectedMAIN}" "${selectedINDEX}" "${selectedVITE_CONFIG}" "${selectedSTYLE}"
             "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx"
-            "${componentDirectory}/controller.js"
-            "${componentDirectory}/view.jsx"
+            "${componentsModule}" ${frontendComponentSources}
         COMMENT "Building ${PROJECT_NAME} frontend"
         VERBATIM
     )
     add_custom_target(app_frontend ALL DEPENDS "${frontendStamp}")
     set_property(GLOBAL PROPERTY APP_FRONTEND_DIRECTORY "${frontendDist}")
     set_property(GLOBAL PROPERTY APP_NODE_EXECUTABLE "${APP_NODE_EXECUTABLE}")
-    set_property(GLOBAL PROPERTY APP_COMPONENT_DIRECTORY "${componentDirectory}")
+    set_property(GLOBAL PROPERTY APP_COMPONENT_DIRECTORIES "${componentDirectories}")
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     if(appTarget)
         target_compile_definitions(app_framework PRIVATE APP_FRONTEND_BUILD_DIRECTORY="${frontendDist}")
@@ -144,22 +154,20 @@ function(app_test)
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     get_property(frontendDist GLOBAL PROPERTY APP_FRONTEND_DIRECTORY)
     get_property(components GLOBAL PROPERTY APP_FRAMEWORK_COMPONENTS)
-    get_property(componentDirectory GLOBAL PROPERTY APP_COMPONENT_DIRECTORY)
+    get_property(componentDirectories GLOBAL PROPERTY APP_COMPONENT_DIRECTORIES)
     get_property(nodeExecutable GLOBAL PROPERTY APP_NODE_EXECUTABLE)
-    if(NOT appTarget OR NOT frontendDist OR NOT components OR NOT componentDirectory)
+    if(NOT appTarget OR NOT frontendDist OR NOT components OR NOT componentDirectories)
         message(FATAL_ERROR "app_test ERROR: call app_backend() and app_frontend() first")
     endif()
-    list(LENGTH components componentCount)
-    if(NOT componentCount EQUAL 1)
-        message(FATAL_ERROR "app_test ERROR: the current test runner needs exactly one component")
-    endif()
-    list(GET components 0 component)
-    add_test(NAME "${PROJECT_NAME}_contract"
-        COMMAND "${nodeExecutable}" "${APP_FRAMEWORK_DIRECTORY}/js/node_modules/vitest/vitest.mjs"
-            run --config "${APP_FRAMEWORK_DIRECTORY}/js/vite.config.mjs")
-    set_tests_properties("${PROJECT_NAME}_contract" PROPERTIES
-        WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
-        ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>;APP_DIST_DIRECTORY=${frontendDist}")
+    foreach(component IN LISTS components)
+        app_find_component_directory("${component}" componentDirectory)
+        add_test(NAME "${PROJECT_NAME}_${component}_contract"
+            COMMAND "${nodeExecutable}" "${APP_FRAMEWORK_DIRECTORY}/js/node_modules/vitest/vitest.mjs"
+                run --config "${APP_FRAMEWORK_DIRECTORY}/js/vite.config.mjs")
+        set_tests_properties("${PROJECT_NAME}_${component}_contract" PROPERTIES
+            WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
+            ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>;APP_DIST_DIRECTORY=${frontendDist}")
+    endforeach()
 endfunction()
 
 function(app_install)
