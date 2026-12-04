@@ -19,7 +19,7 @@ export function View({ data, index, error, src, onOpen, onNavigate }) {
                 <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]}</span>
             </header>
             {error && <p class="error">{error}</p>}
-            {data.images[index] && <header><Path path={`${data.absolutePath}/${data.images[index]}`} /></header>}
+            {data.images[index] && <header class="image-path" style={{marginBottom: 0}}><Path path={`${data.absolutePath}/${data.images[index]}`} /></header>}
             {src ? <img class="photo" src={src} alt={data.images[index]} /> : <p>No images</p>}
         </>
     );
