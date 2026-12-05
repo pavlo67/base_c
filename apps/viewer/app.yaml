@@ -2,4 +2,4 @@ backend: cpp
 frontend: preact
 shell: single-panel
 components:
-  - images
+  - viewer

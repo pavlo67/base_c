@@ -35,7 +35,7 @@ export async function fixture(component) {
             }
             try {
                 if ((await fetch(`${base}/api/${component}/list`)).ok) {
-                    return { base, close, png };
+                    return { base, close, png, root };
                 }
             } catch {}
             await new Promise(resolve => setTimeout(resolve, 100));

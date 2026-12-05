@@ -4,7 +4,7 @@ import { client } from '../../apps-framework/js/testing.js';
 
 let f, api;
 beforeAll(async () => {
-    f = await fixture('images');
+    f = await fixture('viewer');
     api = client(new URL('./contract.yaml', import.meta.url), f.base);
 }, 10000);
 
@@ -12,10 +12,8 @@ afterAll(async () => {
     await f?.close();
 });
 
-it('rejects traversal', async () => {
-    const response = await fetch(f.base + '/api/images/list?path=..');
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ code: 'INVALID_PATH' });
+it('accepts an absolute directory path', async () => {
+    expect((await api('list', {path: f.root})).absolutePath).toBe(f.root);
 });
 
 it('lists images and returns bytes', async () => {

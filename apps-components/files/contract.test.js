@@ -12,10 +12,8 @@ afterAll(async () => {
     await f?.close();
 });
 
-it('rejects traversal', async () => {
-    const response = await fetch(f.base + '/api/files/list?path=..');
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ code: 'INVALID_PATH' });
+it('accepts an absolute directory path', async () => {
+    expect((await api('list', {path: f.root})).absolutePath).toBe(f.root);
 });
 
 it('lists directories first', async () => {

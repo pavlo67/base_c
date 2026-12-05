@@ -1,11 +1,11 @@
 app_backend(
     TECHNOLOGY cpp
     ENTRY "${CMAKE_CURRENT_LIST_DIR}/main.cpp"
-    COMPONENTS images
+    COMPONENTS viewer
 )
 app_frontend(
     TECHNOLOGY preact
-    COMPONENTS images
+    COMPONENTS viewer
     SHELL single-panel
 )
 app_test()

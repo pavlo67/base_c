@@ -7,20 +7,20 @@
 #include <vector>
 
 static std::string mime(const fs::path& path);
-static Json::Value list_images(const fs::path& root, const std::string& input);
-static void send_image(const fs::path& root, const std::string& input, httplib::Response& response);
+static Json::Value list_viewer_images(const fs::path& root, const std::string& input);
+static void send_viewer_content(const fs::path& root, const std::string& input, httplib::Response& response);
 
-void register_images(httplib::Server& server, const fs::path& root) {
-    server.Get("/api/images/list", [root](const auto& request, auto& response) {
+void register_viewer(httplib::Server& server, const fs::path& root) {
+    server.Get("/api/viewer/list", [root](const auto& request, auto& response) {
         try {
-            reply(response, list_images(root, param(request, "path")));
+            reply(response, list_viewer_images(root, param(request, "path")));
         } catch (...) {
             error(response, "INVALID_PATH", "Path unavailable");
         }
     });
-    server.Get("/api/images/content", [root](const auto& request, auto& response) {
+    server.Get("/api/viewer/content", [root](const auto& request, auto& response) {
         try {
-            send_image(root, param(request, "path"), response);
+            send_viewer_content(root, param(request, "path"), response);
         } catch (...) {
             error(response, "INVALID_PATH", "Path unavailable");
         }
@@ -36,31 +36,36 @@ static std::string mime(const fs::path& path) {
     if (extension == ".png") { return "image/png"; }
     if (extension == ".gif") { return "image/gif"; }
     if (extension == ".webp") { return "image/webp"; }
-    return "";
+    if (extension == ".txt" || extension == ".json" || extension == ".jlist" || extension == ".yaml" || extension == ".yml" || extension == ".csv" || extension == ".xls") { return "text/plain"; }
+    if (extension == ".pdf") { return "application/pdf"; }
+    if (extension == ".html" || extension == ".htm") { return "text/html"; }
+    if (extension == ".mp4") { return "video/mp4"; }
+    if (extension == ".webm") { return "video/webm"; }
+    return "application/octet-stream";
 }
 
-static Json::Value list_images(const fs::path& root, const std::string& input) {
+static Json::Value list_viewer_images(const fs::path& root, const std::string& input) {
     auto path = safe_path(root, input);
     std::vector<std::string> names;
     for (const auto& entry : fs::directory_iterator(path)) {
-        if (!entry.is_symlink() && entry.is_regular_file() && !mime(entry.path()).empty()) {
+        const std::string type = mime(entry.path());
+        if (!entry.is_symlink() && entry.is_regular_file() && type.compare(0, 6, "image/") == 0) {
             names.push_back(entry.path().filename().string());
         }
     }
     std::sort(names.begin(), names.end());
     Json::Value result(Json::objectValue);
-    auto relative = path.lexically_relative(root).generic_string();
-    result["path"] = relative == "." ? "" : relative;
+    result["path"] = path.generic_string();
     result["absolutePath"] = path.generic_string();
     result["images"] = Json::Value(Json::arrayValue);
     for (const auto& name : names) { result["images"].append(name); }
     return result;
 }
 
-static void send_image(const fs::path& root, const std::string& input, httplib::Response& response) {
+static void send_viewer_content(const fs::path& root, const std::string& input, httplib::Response& response) {
     auto path = safe_path(root, input);
     auto type = mime(path);
-    if (type.empty() || !fs::is_regular_file(path)) { throw std::runtime_error("Not image"); }
+    if (!fs::is_regular_file(path)) { throw std::runtime_error("Not file"); }
     std::ifstream file(path, std::ios::binary);
     if (!file) { throw std::runtime_error("Read failed"); }
     response.status = 200;

@@ -16,7 +16,7 @@ export function Shell() {
     const [leftName, rightName] = Object.keys(appComponents);
     const [leftWidth, setLeftWidth] = useState(50);
     const [activePanel, setActivePanel] = useState('left');
-    const [selectedImagePath, setSelectedImagePath] = useState('');
+    const [selectedViewerPath, setSelectedViewerPath] = useState('');
     const [referenceRange, setReferenceRange] = useState(null);
     const panelsRef = useRef(null);
     useEffect(() => {
@@ -49,9 +49,9 @@ export function Shell() {
             onPointerDown={() => setActivePanel('left')}>
             {loadComponent(leftName, {initialParameters: {
                 active: activePanel === 'left',
-                onImageOpen: path => {
+                onViewerOpen: path => {
                     setReferenceRange(null);
-                    setSelectedImagePath(path);
+                    setSelectedViewerPath(path);
                 },
                 onReferenceOpen: setReferenceRange
             }})}
@@ -59,7 +59,7 @@ export function Shell() {
         <div class="two-panels__divider" onPointerDown={onDividerPointerDown} />
         <div class={`two-panels__panel ${activePanel === 'right' ? 'active' : ''}`} style={{width: `${100 - leftWidth}%`}}
             onPointerDown={() => setActivePanel('right')}>
-            {loadComponent(rightName, {initialParameters: {active: activePanel === 'right', selectedImagePath, referenceRange, deferLoad: true}})}
+            {loadComponent(rightName, {initialParameters: {active: activePanel === 'right', selectedViewerPath, referenceRange, deferLoad: true}})}
         </div>
     </section>;
 }

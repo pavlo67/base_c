@@ -1,4 +1,4 @@
-component: images
+component: viewer
 endpoints:
   GET /list:
     query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
@@ -12,4 +12,4 @@ endpoints:
         images: {type: array, items: {type: string}}
   GET /content:
     query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
-    binary: [image/png, image/jpeg, image/gif, image/webp]
+    binary: [image/png, image/jpeg, image/gif, image/webp, text/plain, application/json, application/pdf, text/html, video/mp4]

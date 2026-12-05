@@ -44,8 +44,14 @@ export function Controller({ initialParameters = {} }) {
             const nextData = await get('files', 'references', { path });
             setData(nextData);
             setShowingReferences(true);
-            setDetails([]);
-            setSelectedIndex(nextData.entries.length ? 1 : 0);
+            const firstIndex = nextData.entries.length ? 1 : 0;
+            setSelectedIndex(firstIndex);
+            if (nextData.entries.length && nextData.entries[0].type === 'detection_frame') {
+                const response = await get('files', 'reference-details', {path: nextData.path, key: nextData.entries[0].name});
+                setDetails(response.lines);
+            } else {
+                setDetails([]);
+            }
             setError('');
         } catch (error) {
             setError(error.message);
@@ -78,7 +84,7 @@ export function Controller({ initialParameters = {} }) {
 
     function activateSelected() {
         if (data.path && selectedIndex === 0) {
-            open(data.path.split('/').slice(0, -1).join('/'));
+            open(data.path === '/' ? '/' : data.path.slice(0, data.path.lastIndexOf('/')) || '/');
             return;
         }
         const entry = data.entries[selectedIndex - (data.path ? 1 : 0)];
@@ -91,8 +97,8 @@ export function Controller({ initialParameters = {} }) {
             open([data.path, entry.name].filter(Boolean).join('/'));
         } else if (entry.references) {
             openReferences([data.path, entry.name].filter(Boolean).join('/'));
-        } else if (isImageFilename(entry.name) && initialParameters.onImageOpen) {
-            initialParameters.onImageOpen([data.path, entry.name].filter(Boolean).join('/'));
+        } else if (initialParameters.onViewerOpen) {
+            initialParameters.onViewerOpen([data.path, entry.name].filter(Boolean).join('/'));
         }
     }
 
@@ -108,8 +114,4 @@ export function Controller({ initialParameters = {} }) {
             refFinish: range.refFinish
         });
     }
-}
-
-function isImageFilename(name) {
-    return ['.gif', '.jpeg', '.jpg', '.png', '.webp'].some(extension => name.toLowerCase().endsWith(extension));
 }

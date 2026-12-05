@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(images LANGUAGES CXX)
+project(viewer LANGUAGES CXX)
 
 include(../../apps-framework/cmake/App.cmake)
 include(../../apps-framework/cmake/Generate.cmake)

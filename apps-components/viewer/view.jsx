@@ -1,0 +1,26 @@
+import { imageNavigationCommands } from './commands.js';
+import { Path } from '../../apps-framework/js/path.jsx';
+
+export function View({ data, index, error, content, onOpenFile, onNavigate }) {
+    return <>
+        <header>
+            <input type="file" onChange={event => onOpenFile(event.currentTarget.files[0])} />
+            <button disabled={!data.images.length} onClick={() => onNavigate('first')}>{imageNavigationCommands.first.label}</button>
+            <button disabled={!data.images.length} onClick={() => onNavigate('previous')}>{imageNavigationCommands.previous.label}</button>
+            <button disabled={!data.images.length} onClick={() => onNavigate('next')}>{imageNavigationCommands.next.label}</button>
+            <button disabled={!data.images.length} onClick={() => onNavigate('last')}>{imageNavigationCommands.last.label}</button>
+            <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]}</span>
+        </header>
+        {error && <p class="error">{error}</p>}
+        {data.images[index] && <header class="image-path"><Path path={`${data.absolutePath}/${data.images[index]}`} /></header>}
+        <Content content={content} />
+    </>;
+}
+
+function Content({ content }) {
+    if (content.text) { return <pre class="viewer-text">{content.text}</pre>; }
+    if (content.type.startsWith('image/')) { return <img class="photo" src={content.src} alt="Selected file" />; }
+    if (content.type.startsWith('video/')) { return <video class="viewer-embedded" src={content.src} controls />; }
+    if (content.type === 'application/pdf' || content.type === 'text/html') { return <iframe class="viewer-embedded" src={content.src} title="Selected file" />; }
+    return content.src ? <p>Unsupported MIME type: {content.type}</p> : <p>Select a file</p>;
+}

@@ -1,0 +1,90 @@
+import { h } from 'preact';
+import { useState, useEffect, useRef } from 'preact/hooks';
+import { get, url } from '../../apps-framework/js/http.js';
+import { imageNavigationCommands } from './commands.js';
+import { View } from './view.jsx';
+
+export function Controller({ initialParameters = {} }) {
+    const [data, setData] = useState({path: '', images: []});
+    const [error, setError] = useState('');
+    const [index, setIndex] = useState(0);
+    const [content, setContent] = useState({src: '', text: '', type: ''});
+    const transitionNumber = useRef(0);
+
+    useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
+    useEffect(() => { if (initialParameters.referenceRange) { openReferenceRange(initialParameters.referenceRange); } }, [initialParameters.referenceRange]);
+    useEffect(() => {
+        const onKeyDown = event => {
+            const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
+            if (!command || !initialParameters.active) { return; }
+            event.preventDefault();
+            navigate(command[0]);
+        };
+        addEventListener('keydown', onKeyDown);
+        return () => removeEventListener('keydown', onKeyDown);
+    }, [data, index]);
+
+    return h(View, {data, index, error, content, onOpenFile: openLocalFile, onNavigate: navigate});
+
+    async function openSelectedFile(path) {
+        try {
+            const separator = path.lastIndexOf('/');
+            const directory = separator <= 0 ? '/' : path.slice(0, separator);
+            const name = path.slice(separator + 1);
+            const nextData = await get('viewer', 'list', {path: directory});
+            setData(nextData);
+            setIndex(Math.max(0, nextData.images.indexOf(name)));
+            await showRemoteFile(path);
+            setError('');
+        } catch (failure) { setError(failure.message); }
+    }
+
+    async function openReferenceRange(range) {
+        try {
+            const nextData = await get('viewer', 'list', {path: range.path});
+            const first = nextData.images.indexOf(range.refStart);
+            const last = nextData.images.indexOf(range.refFinish);
+            if (first < 0 || last < first) { throw Error(`Invalid Reference range: ${range.refStart}..${range.refFinish}`); }
+            const images = nextData.images.slice(first, last + 1);
+            setData({...nextData, images});
+            setIndex(0);
+            await showRemoteFile(`${nextData.path}/${images[0]}`);
+            setError('');
+        } catch (failure) { setError(failure.message); }
+    }
+
+    function navigate(command) {
+        if (!data.images.length) { return; }
+        let next = index;
+        if (command === 'previous') { next = (index + data.images.length - 1) % data.images.length; }
+        if (command === 'next') { next = (index + 1) % data.images.length; }
+        if (command === 'first') { next = 0; }
+        if (command === 'last') { next = data.images.length - 1; }
+        showRemoteFile(`${data.path}/${data.images[next]}`).then(() => setIndex(next)).catch(failure => setError(failure.message));
+    }
+
+    async function openLocalFile(file) {
+        if (!file) { return; }
+        await showBlob(file, URL.createObjectURL(file));
+        setData({path: '', images: []});
+        setIndex(0);
+        setError('');
+    }
+
+    async function showRemoteFile(path) {
+        const response = await fetch(url('viewer', 'content', {path}));
+        if (!response.ok) { throw Error(`Cannot open ${path}`); }
+        const blob = await response.blob();
+        await showBlob(blob, URL.createObjectURL(blob));
+    }
+
+    async function showBlob(blob, source) {
+        const type = blob.type || 'application/octet-stream';
+        const text = type.startsWith('text/') || ['application/json', 'application/yaml'].includes(type) ? await blob.text() : '';
+        const transition = ++transitionNumber.current;
+        if (type.startsWith('image/')) {
+            await new Promise((resolve, reject) => { const image = new Image(); image.onload = resolve; image.onerror = reject; image.src = source; });
+        }
+        if (transition === transitionNumber.current) { setContent({src: source, text, type}); }
+    }
+}

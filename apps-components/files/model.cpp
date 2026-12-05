@@ -76,8 +76,7 @@ static Json::Value list_files(const fs::path& root, const std::string& input) {
         return a["name"].asString() < b["name"].asString();
     });
     Json::Value result(Json::objectValue);
-    auto relative = path.lexically_relative(root).generic_string();
-    result["path"] = relative == "." ? "" : relative;
+    result["path"] = path.generic_string();
     result["absolutePath"] = path.generic_string();
     result["entries"] = Json::Value(Json::arrayValue);
     for (const auto& entry : entries) { result["entries"].append(entry); }
@@ -95,7 +94,7 @@ static Json::Value list_references(const fs::path& root, const std::string& inpu
         throw std::runtime_error(readError);
     }
     Json::Value result(Json::objectValue);
-    result["path"] = path.lexically_relative(root).generic_string();
+    result["path"] = path.generic_string();
     result["absolutePath"] = path.generic_string();
     result["entries"] = Json::Value(Json::arrayValue);
     for (const Reference& reference : references) {
