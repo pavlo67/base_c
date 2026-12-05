@@ -10,10 +10,11 @@ const manifestPath = requireArgument(argumentsByName, '--manifest');
 const outputDirectory = requireArgument(argumentsByName, '--output');
 const componentDirectories = requireArguments(argumentsByName, '--components-directory');
 const manifest = readManifest(manifestPath);
-const components = readComponents(manifest.components, componentDirectories);
+const componentResult = readComponents(manifest.components, componentDirectories, dirname(manifestPath));
+const components = componentResult.components;
 
 validateManifest(manifest, components);
-writeGeneratedFiles(manifestPath, outputDirectory, components, manifest);
+writeGeneratedFiles(manifestPath, outputDirectory, components, componentResult.slots, manifest);
 
 function readArguments(argumentsList) {
     const result = new Map();
@@ -52,22 +53,49 @@ function readManifest(file) {
     return manifest;
 }
 
-function readComponents(names, directories) {
-    if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== 'string')) {
-        throw Error('components must be a non-empty list of names');
+function readComponents(definitions, directories, appDirectory) {
+    if (!Array.isArray(definitions) || definitions.length === 0) {
+        throw Error('components must be a non-empty list');
     }
-    return names.map(name => {
-        const matchingDirectories = directories.filter(directory => existsSync(resolve(directory, name, 'component.yaml')));
+    const components = [];
+    const slots = [];
+    for (const definition of definitions) {
+        const component = normalizeComponent(definition, appDirectory);
+        const roots = component.directory ? [component.directory] : directories;
+        const matchingDirectories = roots.filter(directory => existsSync(resolve(directory, component.name, 'component.yaml')));
         if (matchingDirectories.length === 0) {
-            throw Error(`Unknown component: ${name}`);
+            if (component.optional) {
+                slots.push('__app_missing_component__');
+                continue;
+            }
+            throw Error(`Unknown component: ${component.name}`);
         }
         if (matchingDirectories.length > 1) {
-            throw Error(`Ambiguous component: ${name}`);
+            throw Error(`Ambiguous component: ${component.name}`);
         }
-        const directory = resolve(matchingDirectories[0], name);
+        const directory = resolve(matchingDirectories[0], component.name);
         const descriptionPath = resolve(directory, 'component.yaml');
-        return { name, directory, description: parse(readFileSync(descriptionPath, 'utf8')) };
-    });
+        components.push({ name: component.name, directory, componentRoot: matchingDirectories[0], explicitDirectory: !!component.directory,
+            description: parse(readFileSync(descriptionPath, 'utf8')) });
+        slots.push(component.name);
+    }
+    return {components, slots};
+}
+
+function normalizeComponent(definition, appDirectory) {
+    if (typeof definition === 'string') {
+        return { name: definition, directory: '', optional: false };
+    }
+    if (!definition || typeof definition !== 'object' || typeof definition.name !== 'string'
+        || (definition.directory !== undefined && typeof definition.directory !== 'string')
+        || (definition.optional !== undefined && typeof definition.optional !== 'boolean')) {
+        throw Error('each component must be a name or an object with name, optional directory and optional boolean optional');
+    }
+    return {
+        name: definition.name,
+        directory: definition.directory ? resolve(appDirectory, definition.directory) : '',
+        optional: definition.optional === true
+    };
 }
 
 function validateManifest(manifest, components) {
@@ -80,10 +108,13 @@ function validateManifest(manifest, components) {
     if (!['single-panel', 'two-panels'].includes(manifest.shell)) {
         throw Error(`Unsupported shell: ${manifest.shell}`);
     }
-    if (manifest.shell === 'single-panel' && components.length !== 1) {
+    if (components.length === 0) {
+        throw Error('at least one component must be available');
+    }
+    if (manifest.shell === 'single-panel' && manifest.components.length !== 1) {
         throw Error('single-panel requires exactly one component');
     }
-    if (manifest.shell === 'two-panels' && components.length !== 2) {
+    if (manifest.shell === 'two-panels' && manifest.components.length !== 2) {
         throw Error('two-panels requires exactly two components');
     }
     for (const component of components) {
@@ -96,14 +127,19 @@ function validateManifest(manifest, components) {
     }
 }
 
-function writeGeneratedFiles(manifestPath, outputDirectory, components, manifest) {
+function writeGeneratedFiles(manifestPath, outputDirectory, components, slots, manifest) {
     const appDirectory = dirname(manifestPath);
     const appName = basename(appDirectory);
     const headers = components.map(component => relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header)));
     const registrations = components.map(component => `    ${component.description.backend.cpp.register}(server, root);`).join('\n');
     const main = `${headers.map(header => `#include \"${header}\"`).join('\n')}\n#include \"../../../apps-framework/cpp/app.hpp\"\n#include <httplib.h>\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
     const componentNames = components.map(component => component.name).join(' ');
-    const cmake = `app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${componentNames}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${componentNames}\n    SHELL ${manifest.shell}\n)\napp_test()\napp_install()\n`;
+    const explicitDirectories = [...new Set(components.filter(component => component.explicitDirectory)
+        .map(component => component.componentRoot))];
+    const componentDirectories = explicitDirectories.length
+        ? `list(APPEND APP_COMPONENTS_DIRECTORIES ${explicitDirectories.map(directory => `\"${directory}\"`).join(' ')})\nlist(REMOVE_DUPLICATES APP_COMPONENTS_DIRECTORIES)\n\n`
+        : '';
+    const cmake = `${componentDirectories}app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${componentNames}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${componentNames}\n    SLOTS ${slots.join(' ')}\n    SHELL ${manifest.shell}\n)\napp_test()\napp_install()\n`;
     const makeAndInstall = [
         '#!/usr/bin/env bash',
         'set -euo pipefail',

@@ -1,10 +1,13 @@
 import { h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { appComponents } from '@app-components';
+import { appComponents, appComponentSlots } from '@app-components';
 
 const MINIMUM_PANEL_PERCENT = 20;
 
 export function loadComponent(name, parameters = {}) {
+    if (!name) {
+        return null;
+    }
     const Component = appComponents[name];
     if (!Component) {
         throw Error(`Unknown application component: ${name}`);
@@ -13,7 +16,7 @@ export function loadComponent(name, parameters = {}) {
 }
 
 export function Shell() {
-    const [leftName, rightName] = Object.keys(appComponents);
+    const [leftName, rightName] = appComponentSlots;
     const [leftWidth, setLeftWidth] = useState(50);
     const [activePanel, setActivePanel] = useState('left');
     const [selectedViewerPath, setSelectedViewerPath] = useState('');

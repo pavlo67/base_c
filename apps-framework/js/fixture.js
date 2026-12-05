@@ -21,9 +21,9 @@ export async function fixture(component) {
         writeFileSync(join(root, name), png);
     }
     writeFileSync(join(root, 'frames.references.jlist'),
-        '["detection_frame","frame-1",{"score":0.9},[["001/scenes_txt_img","00111.jpg","00125.jpg"]]]\n');
+        '["detection_range","frame-1",{"score":0.9},[["001/scenes_txt_img","00111.jpg","00125.jpg"]]]\n');
     writeFileSync(join(root, 'frames.details.jlist'),
-        '["detection_frame_details","frame-1",{"lines":[[1,7,"7/3/5, pos[50+-10 50+-8]"]]},[]]\n');
+        '["detection_range_details","frame-1",{"lines":[[1,7,"7/3/5, pos[50+-10 50+-8]"]]},[]]\n');
     const port = component === 'files' ? 18081 : 18082;
     const base = `http://127.0.0.1:${port}`;
     const executable = process.env.APP_EXECUTABLE || resolve('../_build/apps', component, `app_${component}`);

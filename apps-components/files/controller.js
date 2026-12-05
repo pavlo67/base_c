@@ -46,7 +46,7 @@ export function Controller({ initialParameters = {} }) {
             setShowingReferences(true);
             const firstIndex = nextData.entries.length ? 1 : 0;
             setSelectedIndex(firstIndex);
-            if (nextData.entries.length && nextData.entries[0].type === 'detection_frame') {
+            if (nextData.entries.length && nextData.entries[0].type === 'detection_range') {
                 const response = await get('files', 'reference-details', {path: nextData.path, key: nextData.entries[0].name});
                 setDetails(response.lines);
             } else {
@@ -69,7 +69,7 @@ export function Controller({ initialParameters = {} }) {
     async function selectIndex(index) {
         setSelectedIndex(index);
         const entry = data.entries[index - (data.path ? 1 : 0)];
-        if (!showingReferences || !entry || entry.type !== 'detection_frame') {
+        if (!showingReferences || !entry || entry.type !== 'detection_range') {
             setDetails([]);
             return;
         }
@@ -103,7 +103,7 @@ export function Controller({ initialParameters = {} }) {
     }
 
     function openReference(entry) {
-        if (entry.type !== 'detection_frame' || !entry.refs.length || !initialParameters.onReferenceOpen) {
+        if (entry.type !== 'detection_range' || !entry.refs.length || !initialParameters.onReferenceOpen) {
             return;
         }
         const range = entry.refs[0];

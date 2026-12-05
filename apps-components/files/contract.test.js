@@ -28,7 +28,7 @@ it('lists Reference records from a references file', async () => {
     const data = await api('references', { path: 'frames.references.jlist' });
     expect(data.entries).toMatchObject([{
         name: 'frame-1',
-        type: 'detection_frame',
+        type: 'detection_range',
         refs: [{baseRef: '001/scenes_txt_img', refStart: '00111.jpg', refFinish: '00125.jpg'}]
     }]);
     expect(data.entries[0].info).toContain('"score"');
