@@ -8,6 +8,11 @@ export async function fixture(component) {
     const root = mkdtempSync(join(tmpdir(), 'viewer-'));
     mkdirSync(join(root, 'sub'));
     writeFileSync(join(root, 'note.txt'), 'hello');
+    if (component === 'viewer') {
+        writeFileSync(join(root, 'compact.json'), '{"key":"value"}');
+        writeFileSync(join(root, 'formatted.json'), '{\n  "key": "value"\n}\n');
+        writeFileSync(join(root, 'unknown.data'), 'unknown text');
+    }
     const png = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
         'base64'

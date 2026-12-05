@@ -12,4 +12,4 @@ endpoints:
         images: {type: array, items: {type: string}}
   GET /content:
     query: {type: object, required: [path], properties: {path: {type: string}}, additionalProperties: false}
-    binary: [image/png, image/jpeg, image/gif, image/webp, text/plain, application/json, application/pdf, text/html, video/mp4]
+    binary: [image/png, image/jpeg, image/gif, image/webp, text/plain, application/json, application/octet-stream, application/pdf, text/html, video/mp4]

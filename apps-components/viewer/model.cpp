@@ -36,7 +36,8 @@ static std::string mime(const fs::path& path) {
     if (extension == ".png") { return "image/png"; }
     if (extension == ".gif") { return "image/gif"; }
     if (extension == ".webp") { return "image/webp"; }
-    if (extension == ".txt" || extension == ".json" || extension == ".jlist" || extension == ".yaml" || extension == ".yml" || extension == ".csv" || extension == ".xls") { return "text/plain"; }
+    if (extension == ".json") { return "application/json"; }
+    if (extension == ".txt" || extension == ".jlist" || extension == ".yaml" || extension == ".yml" || extension == ".csv" || extension == ".xls") { return "text/plain"; }
     if (extension == ".pdf") { return "application/pdf"; }
     if (extension == ".html" || extension == ".htm") { return "text/html"; }
     if (extension == ".mp4") { return "video/mp4"; }

@@ -20,3 +20,10 @@ it('lists images and returns bytes', async () => {
     expect((await api('list')).images).toEqual(['a.png', 'b.png']);
     expect(await api('content', { path: 'a.png' })).toEqual(new Uint8Array(f.png));
 });
+
+it('returns JSON and unknown files with their expected MIME types', async () => {
+    const json = await fetch(`${f.base}/api/viewer/content?path=compact.json`);
+    expect(json.headers.get('content-type')).toBe('application/json');
+    const unknown = await fetch(`${f.base}/api/viewer/content?path=unknown.data`);
+    expect(unknown.headers.get('content-type')).toBe('application/octet-stream');
+});

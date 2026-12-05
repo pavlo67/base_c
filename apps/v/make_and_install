@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPOSITORY_DIR="/home/pavlo/0/partner/pan_tilt/base"
-APP="files"
+APP="v"
 INSTALL_PREFIX="$REPOSITORY_DIR/_build/apps-install/$APP"
 LINK_DIR="$HOME/bin"
 

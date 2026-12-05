@@ -8,7 +8,7 @@ export function Controller({ initialParameters = {} }) {
     const [data, setData] = useState({path: '', images: []});
     const [error, setError] = useState('');
     const [index, setIndex] = useState(0);
-    const [content, setContent] = useState({src: '', text: '', type: ''});
+    const [content, setContent] = useState({src: '', text: '', type: '', textMode: ''});
     const transitionNumber = useRef(0);
 
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
@@ -80,11 +80,20 @@ export function Controller({ initialParameters = {} }) {
 
     async function showBlob(blob, source) {
         const type = blob.type || 'application/octet-stream';
-        const text = type.startsWith('text/') || ['application/json', 'application/yaml'].includes(type) ? await blob.text() : '';
+        const textMode = type.startsWith('text/') || ['application/json', 'application/yaml', 'application/octet-stream'].includes(type) ? 'wrap' : '';
+        const text = textMode ? await blob.text() : '';
         const transition = ++transitionNumber.current;
         if (type.startsWith('image/')) {
             await new Promise((resolve, reject) => { const image = new Image(); image.onload = resolve; image.onerror = reject; image.src = source; });
         }
-        if (transition === transitionNumber.current) { setContent({src: source, text, type}); }
+        if (transition === transitionNumber.current) { setContent({src: source, text, type, textMode: type === 'application/json' && isPrettyJson(text) ? 'pre' : textMode}); }
+    }
+}
+
+function isPrettyJson(text) {
+    try {
+        return JSON.stringify(JSON.parse(text)) !== text;
+    } catch {
+        return false;
     }
 }

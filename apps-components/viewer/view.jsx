@@ -18,7 +18,7 @@ export function View({ data, index, error, content, onOpenFile, onNavigate }) {
 }
 
 function Content({ content }) {
-    if (content.text) { return <pre class="viewer-text">{content.text}</pre>; }
+    if (content.textMode) { return <pre class={`viewer-text viewer-text--${content.textMode}`}>{content.text}</pre>; }
     if (content.type.startsWith('image/')) { return <img class="photo" src={content.src} alt="Selected file" />; }
     if (content.type.startsWith('video/')) { return <video class="viewer-embedded" src={content.src} controls />; }
     if (content.type === 'application/pdf' || content.type === 'text/html') { return <iframe class="viewer-embedded" src={content.src} title="Selected file" />; }
