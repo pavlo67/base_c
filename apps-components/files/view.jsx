@@ -1,7 +1,11 @@
+import { h } from 'preact';
+import { appReferenceComponents } from '@app-components';
 import { Path } from '../../apps-framework/js/path.jsx';
 
-export function View({ data, error, selectedIndex, showingReferences, details, active, onActivate, onMoveSelection, onSelect }) {
+export function View({ data, error, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect, referenceParameters }) {
     const parentOffset = data.path ? 1 : 0;
+    const reference = showingReferences ? data.entries[selectedIndex - parentOffset] : null;
+    const ReferenceComponent = reference ? appReferenceComponents[reference.type] : null;
     return (
         <>
             {error && <p class="error">{error}</p>}
@@ -45,31 +49,11 @@ export function View({ data, error, selectedIndex, showingReferences, details, a
                         </tr>)}
                     </tbody>
                 </table></div>
-                {showingReferences && <ReferenceDetails details={details} />}
+                {ReferenceComponent && <section class="reference-split">
+                    <div class="reference-split__divider" />
+                    <section class="reference-details-panel"><ReferenceComponent initialParameters={{...referenceParameters, referenceFilePath: data.path, reference}} /></section>
+                </section>}
             </section>
         </>
     );
-}
-
-function ReferenceDetails({ details }) {
-    function startResize(event) {
-        const container = event.currentTarget.parentElement;
-        const list = container.previousElementSibling;
-        const onMove = moveEvent => {
-            const bounds = container.parentElement.getBoundingClientRect();
-            list.style.height = `${Math.max(120, moveEvent.clientY - bounds.top)}px`;
-        };
-        const onUp = () => {
-            removeEventListener('pointermove', onMove);
-            removeEventListener('pointerup', onUp);
-        };
-        addEventListener('pointermove', onMove);
-        addEventListener('pointerup', onUp);
-    }
-    return <section class="reference-split">
-        <div class="reference-split__divider" onPointerDown={startResize} />
-        <section class="reference-details-panel">
-            {details.map(detail => <div>{detail[0]} / {detail[1]} / {detail[2]}</div>)}
-        </section>
-    </section>;
 }

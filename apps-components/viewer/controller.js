@@ -12,7 +12,7 @@ export function Controller({ initialParameters = {} }) {
     const transitionNumber = useRef(0);
 
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
-    useEffect(() => { if (initialParameters.referenceRange) { openReferenceRange(initialParameters.referenceRange); } }, [initialParameters.referenceRange]);
+    useEffect(() => { if (initialParameters.viewerReplacement) { replaceList(initialParameters.viewerReplacement); } }, [initialParameters.viewerReplacement]);
     useEffect(() => {
         const onKeyDown = event => {
             const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
@@ -24,7 +24,7 @@ export function Controller({ initialParameters = {} }) {
         return () => removeEventListener('keydown', onKeyDown);
     }, [data, index]);
 
-    return h(View, {data, index, error, content, onOpenFile: openLocalFile, onNavigate: navigate});
+    return h(View, {data, index, error, content, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate});
 
     async function openSelectedFile(path) {
         try {
@@ -39,16 +39,16 @@ export function Controller({ initialParameters = {} }) {
         } catch (failure) { setError(failure.message); }
     }
 
-    async function openReferenceRange(range) {
+    async function replaceList(replacement) {
         try {
-            const nextData = await get('viewer', 'list', {path: range.path});
-            const first = nextData.images.indexOf(range.refStart);
-            const last = nextData.images.indexOf(range.refFinish);
-            if (first < 0 || last < first) { throw Error(`Invalid Reference range: ${range.refStart}..${range.refFinish}`); }
-            const images = nextData.images.slice(first, last + 1);
-            setData({...nextData, images});
-            setIndex(0);
-            await showRemoteFile(`${nextData.path}/${images[0]}`);
+            const items = replacement.items || [];
+            const nextIndex = Math.max(0, Math.min(replacement.index || 0, Math.max(0, items.length - 1)));
+            setData({path: '', absolutePath: '', images: items, pickerEnabled: replacement.pickerEnabled});
+            setIndex(nextIndex);
+            if (items.length) {
+                await showRemoteFile(items[nextIndex].path);
+            }
+            initialParameters.onIndexChange?.(nextIndex);
             setError('');
         } catch (failure) { setError(failure.message); }
     }
@@ -60,7 +60,12 @@ export function Controller({ initialParameters = {} }) {
         if (command === 'next') { next = (index + 1) % data.images.length; }
         if (command === 'first') { next = 0; }
         if (command === 'last') { next = data.images.length - 1; }
-        showRemoteFile(`${data.path}/${data.images[next]}`).then(() => setIndex(next)).catch(failure => setError(failure.message));
+        const item = data.images[next];
+        const path = item.path || `${data.path}/${item}`;
+        showRemoteFile(path).then(() => {
+            setIndex(next);
+            initialParameters.onIndexChange?.(next);
+        }).catch(failure => setError(failure.message));
     }
 
     async function openLocalFile(file) {

@@ -20,7 +20,8 @@ export function Shell() {
     const [leftWidth, setLeftWidth] = useState(50);
     const [activePanel, setActivePanel] = useState('left');
     const [selectedViewerPath, setSelectedViewerPath] = useState('');
-    const [referenceRange, setReferenceRange] = useState(null);
+    const [viewerReplacement, setViewerReplacement] = useState(null);
+    const [viewerIndex, setViewerIndex] = useState(0);
     const panelsRef = useRef(null);
     useEffect(() => {
         const main = document.querySelector('main');
@@ -53,16 +54,22 @@ export function Shell() {
             {loadComponent(leftName, {initialParameters: {
                 active: activePanel === 'left',
                 onViewerOpen: path => {
-                    setReferenceRange(null);
                     setSelectedViewerPath(path);
                 },
-                onReferenceOpen: setReferenceRange
+                viewerReplaceList: (items, index, pickerEnabled) => {
+                    setSelectedViewerPath('');
+                    setViewerReplacement({items, index, pickerEnabled, id: Date.now()});
+                },
+                viewerIndex
             }})}
         </div>
         <div class="two-panels__divider" onPointerDown={onDividerPointerDown} />
         <div class={`two-panels__panel ${activePanel === 'right' ? 'active' : ''}`} style={{width: `${100 - leftWidth}%`}}
             onPointerDown={() => setActivePanel('right')}>
-            {loadComponent(rightName, {initialParameters: {active: activePanel === 'right', selectedViewerPath, referenceRange, deferLoad: true}})}
+            {loadComponent(rightName, {initialParameters: {
+                active: activePanel === 'right', selectedViewerPath, viewerReplacement,
+                onIndexChange: setViewerIndex, deferLoad: true
+            }})}
         </div>
     </section>;
 }

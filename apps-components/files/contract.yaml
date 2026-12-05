@@ -49,17 +49,3 @@ endpoints:
                     baseRef: {type: string}
                     refStart: {type: string}
                     refFinish: {type: string}
-  GET /reference-details:
-    query: {type: object, required: [path, key], properties: {path: {type: string}, key: {type: string}}, additionalProperties: false}
-    response:
-      type: object
-      required: [lines]
-      additionalProperties: false
-      properties:
-        lines:
-          type: array
-          items:
-            type: array
-            minItems: 3
-            maxItems: 3
-            items: {}

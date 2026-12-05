@@ -29,12 +29,8 @@ it('lists Reference records from a references file', async () => {
     expect(data.entries).toMatchObject([{
         name: 'frame-1',
         type: 'detection_range',
-        refs: [{baseRef: '001/scenes_txt_img', refStart: '00111.jpg', refFinish: '00125.jpg'}]
+        refs: [{baseRef: 'sub', refStart: 'a.png', refFinish: 'b.png'}]
     }]);
     expect(data.entries[0].info).toContain('"score"');
 });
 
-it('loads selected Reference details separately', async () => {
-    const data = await api('reference-details', { path: 'frames.references.jlist', key: 'frame-1' });
-    expect(data.lines).toEqual([[1, 7, '7/3/5, pos[50+-10 50+-8]']]);
-});

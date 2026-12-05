@@ -1,5 +1,6 @@
 #include "../../apps-components/files/model.hpp"
 #include "../../apps-components/viewer/model.hpp"
+#include "../../../vision/dataset/detection_range/model.hpp"
 #include "../../apps-framework/cpp/app.hpp"
 
 #include <httplib.h>
@@ -13,4 +14,5 @@ int main(int argc, char** argv) {
 static void registerVRoutes(httplib::Server& server, const fs::path& root) {
     register_files(server, root);
     register_viewer(server, root);
+    register_detection_range(server, root);
 }

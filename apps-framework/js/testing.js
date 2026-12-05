@@ -33,3 +33,21 @@ export function client(file, base) {
         expect(validator(data), JSON.stringify(validator.errors)).toBe(true);
     }
 }
+
+export async function post(file, base, action, body) {
+    const contract = parse(readFileSync(file, 'utf8'));
+    const spec = contract.endpoints[`POST /${action}`];
+    const ajv = new Ajv();
+    const validator = ajv.compile(spec.body);
+    expect(validator(body), JSON.stringify(validator.errors)).toBe(true);
+    const response = await fetch(`${base}/api/${contract.component}/${action}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+    });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    const responseValidator = ajv.compile(spec.response);
+    expect(responseValidator(data), JSON.stringify(responseValidator.errors)).toBe(true);
+    return data;
+}
