@@ -10,10 +10,11 @@ static bool is_references_filename(const std::string& name);
 
 void register_files(httplib::Server& server, const fs::path& root) {
     server.Get("/api/files/list", [root](const auto& request, auto& response) {
+        const std::string path = param(request, "path");
         try {
-            reply(response, list_files(root, param(request, "path")));
+            reply(response, list_files(root, path));
         } catch (...) {
-            error(response, "INVALID_PATH", "Path unavailable");
+            error(response, "INVALID_PATH", "Path unavailable: " + path);
         }
     });
     server.Get("/api/files/references", [root](const auto& request, auto& response) {

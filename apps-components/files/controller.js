@@ -5,7 +5,7 @@ import { View } from './view.jsx';
 
 export function Controller({ initialParameters = {} }) {
     const [data, setData] = useState({ path: '', entries: [] });
-    const [error, setError] = useState('');
+    const [error, setError] = useState(null);
     const [showingReferences, setShowingReferences] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [referencesListHeight, setReferencesListHeight] = useState(55);
@@ -41,6 +41,7 @@ export function Controller({ initialParameters = {} }) {
         onSelect: selectIndex,
         referencesListHeight,
         onReferenceDividerPointerDown,
+        onErrorClose: () => setError(null),
         referenceParameters: {
             viewerReplaceList: initialParameters.viewerReplaceList,
             viewerIndex: initialParameters.viewerIndex
@@ -50,13 +51,34 @@ export function Controller({ initialParameters = {} }) {
     async function open(path) {
         try {
             const nextData = await get('files', 'list', { path });
-            setData(nextData);
-            setShowingReferences(false);
-            setSelectedIndex(nextData.path ? 1 : 0);
-            setError('');
-        } catch (error) {
-            setError(error.message);
+            showDirectory(nextData);
+            setError(null);
+        } catch (failure) {
+            const requestedPath = path || '/';
+            const fallback = await openNearestParent(path);
+            if (fallback) {
+                showDirectory(fallback);
+            }
+            setError({message: failure.message, path: requestedPath});
         }
+    }
+
+    async function openNearestParent(path) {
+        let candidate = parentPath(path);
+        while (candidate !== null) {
+            try {
+                return await get('files', 'list', {path: candidate});
+            } catch {
+                candidate = parentPath(candidate);
+            }
+        }
+        return null;
+    }
+
+    function showDirectory(nextData) {
+        setData(nextData);
+        setShowingReferences(false);
+        setSelectedIndex(nextData.path ? 1 : 0);
     }
 
     async function openReferences(path) {
@@ -66,9 +88,9 @@ export function Controller({ initialParameters = {} }) {
             setShowingReferences(true);
             const firstIndex = nextData.entries.length ? 1 : 0;
             setSelectedIndex(firstIndex);
-            setError('');
+            setError(null);
         } catch (error) {
-            setError(error.message);
+            setError({message: error.message, path});
         }
     }
 
@@ -104,4 +126,12 @@ export function Controller({ initialParameters = {} }) {
         }
     }
 
+}
+
+function parentPath(path) {
+    if (!path || path === '/') {
+        return null;
+    }
+    const separator = path.lastIndexOf('/');
+    return separator <= 0 ? '/' : path.slice(0, separator);
 }

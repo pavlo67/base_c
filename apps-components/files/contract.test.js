@@ -24,6 +24,12 @@ it('lists directories first', async () => {
     expect((await api('list', { path: 'sub' })).entries).toEqual([]);
 });
 
+it('reports the unavailable path', async () => {
+    const response = await fetch(`${f.base}/api/files/list?path=${encodeURIComponent('sub/missing')}`);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({code: 'INVALID_PATH', message: 'Path unavailable: sub/missing'});
+});
+
 it('lists Reference records from a references file', async () => {
     const data = await api('references', { path: 'frames.references.jlist' });
     expect(data.entries).toMatchObject([{
