@@ -2,7 +2,8 @@ import { h } from 'preact';
 import { appReferenceComponents } from '@app-components';
 import { Path } from '../../apps-framework/js/path.jsx';
 
-export function View({ data, error, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect, referenceParameters }) {
+export function View({ data, error, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect,
+    referencesListHeight, onReferenceDividerPointerDown, referenceParameters }) {
     const parentOffset = data.path ? 1 : 0;
     const reference = showingReferences ? data.entries[selectedIndex - parentOffset] : null;
     const ReferenceComponent = reference ? appReferenceComponents[reference.type] : null;
@@ -25,7 +26,7 @@ export function View({ data, error, selectedIndex, showingReferences, active, on
                 }
             }}>
                 <span class="nc__path"><Path path={data.absolutePath || '/'} /></span>
-                <div class={showingReferences ? 'references-list' : ''}><table>
+                <div class={showingReferences ? 'references-list' : ''} style={showingReferences ? {'--references-list-height': `${referencesListHeight}%`} : {}}><table>
                     <thead>
                         <tr><th>Name</th><th>{showingReferences ? 'Reference' : 'Size'}</th></tr>
                     </thead>
@@ -50,7 +51,7 @@ export function View({ data, error, selectedIndex, showingReferences, active, on
                     </tbody>
                 </table></div>
                 {ReferenceComponent && <section class="reference-split">
-                    <div class="reference-split__divider" />
+                    <div class="reference-split__divider" onPointerDown={onReferenceDividerPointerDown} />
                     <section class="reference-details-panel"><ReferenceComponent initialParameters={{...referenceParameters, referenceFilePath: data.path, reference}} /></section>
                 </section>}
             </section>

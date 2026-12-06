@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
+import { useState, useEffect, useCallback } from 'preact/hooks';
 import { get } from '../../apps-framework/js/http.js';
 import { View } from './view.jsx';
 
@@ -8,9 +8,26 @@ export function Controller({ initialParameters = {} }) {
     const [error, setError] = useState('');
     const [showingReferences, setShowingReferences] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
+    const [referencesListHeight, setReferencesListHeight] = useState(55);
 
     useEffect(() => {
         open(initialParameters.path || '');
+    }, []);
+
+    const onReferenceDividerPointerDown = useCallback(event => {
+        event.preventDefault();
+        const container = event.currentTarget.closest('.nc');
+        const onPointerMove = moveEvent => {
+            const bounds = container.getBoundingClientRect();
+            const percent = (moveEvent.clientY - bounds.top) * 100 / bounds.height;
+            setReferencesListHeight(Math.max(15, Math.min(80, percent)));
+        };
+        const onPointerUp = () => {
+            removeEventListener('pointermove', onPointerMove);
+            removeEventListener('pointerup', onPointerUp);
+        };
+        addEventListener('pointermove', onPointerMove);
+        addEventListener('pointerup', onPointerUp);
     }, []);
 
     return h(View, {
@@ -22,6 +39,8 @@ export function Controller({ initialParameters = {} }) {
         onActivate: activateSelected,
         onMoveSelection: moveSelection,
         onSelect: selectIndex,
+        referencesListHeight,
+        onReferenceDividerPointerDown,
         referenceParameters: {
             viewerReplaceList: initialParameters.viewerReplaceList,
             viewerIndex: initialParameters.viewerIndex

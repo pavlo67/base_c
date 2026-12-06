@@ -9,7 +9,7 @@ export function View({ data, index, error, content, pickerEnabled, onOpenFile, o
             <button disabled={!data.images.length} onClick={() => onNavigate('previous')}>{imageNavigationCommands.previous.label}</button>
             <button disabled={!data.images.length} onClick={() => onNavigate('next')}>{imageNavigationCommands.next.label}</button>
             <button disabled={!data.images.length} onClick={() => onNavigate('last')}>{imageNavigationCommands.last.label}</button>
-            <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]?.name || data.images[index]}</span>
+            <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]?.name || data.images[index]}{content.dimensions && ` ${content.dimensions.width} * ${content.dimensions.height}`}</span>
         </header>
         {error && <p class="error">{error}</p>}
         {data.images[index] && <header class="image-path"><Path path={data.images[index].path || `${data.absolutePath}/${data.images[index]}`} /></header>}
