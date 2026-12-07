@@ -12,7 +12,7 @@ function FilesController({ initialParameters }) {
     const [data, setData] = useState({ path: '', entries: [] });
     const [showingReferences, setShowingReferences] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
-    const [referencesListHeight, setReferencesListHeight] = useState(55);
+    const [referencesListHeight, setReferencesListHeight] = useState(33);
     const { error: showError } = useMessages();
 
     useEffect(() => {

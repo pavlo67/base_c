@@ -21,7 +21,7 @@ export function Shell() {
     const [activePanel, setActivePanel] = useState('left');
     const [selectedViewerPath, setSelectedViewerPath] = useState('');
     const [viewerReplacement, setViewerReplacement] = useState(null);
-    const [viewerIndex, setViewerIndex] = useState(0);
+    const [viewerMove, setViewerMove] = useState(null);
     const panelsRef = useRef(null);
     useEffect(() => {
         const main = document.querySelector('main');
@@ -56,11 +56,11 @@ export function Shell() {
                 onViewerOpen: path => {
                     setSelectedViewerPath(path);
                 },
-                viewerReplaceList: (items, index, pickerEnabled) => {
+                viewerReplaceList: (items, index, pickerEnabled, seriesKey) => {
                     setSelectedViewerPath('');
-                    setViewerReplacement({items, index, pickerEnabled, id: Date.now()});
+                    setViewerReplacement({items, index, pickerEnabled, seriesKey, id: Date.now()});
                 },
-                viewerIndex
+                viewerMove
             }})}
         </div>
         <div class="two-panels__divider" onPointerDown={onDividerPointerDown} />
@@ -68,7 +68,7 @@ export function Shell() {
             onPointerDown={() => setActivePanel('right')}>
             {loadComponent(rightName, {initialParameters: {
                 active: activePanel === 'right', selectedViewerPath, viewerReplacement,
-                onIndexChange: setViewerIndex, deferLoad: true
+                onIndexChange: (seriesKey, itemKey) => setViewerMove({seriesKey, itemKey}), deferLoad: true
             }})}
         </div>
     </section>;

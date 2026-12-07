@@ -43,12 +43,12 @@ export function Controller({ initialParameters = {} }) {
         try {
             const items = replacement.items || [];
             const nextIndex = Math.max(0, Math.min(replacement.index || 0, Math.max(0, items.length - 1)));
-            setData({path: '', absolutePath: '', images: items, pickerEnabled: replacement.pickerEnabled});
+            setData({path: '', absolutePath: '', images: items, pickerEnabled: replacement.pickerEnabled, seriesKey: replacement.seriesKey});
             setIndex(nextIndex);
             if (items.length) {
                 await showRemoteFile(items[nextIndex].path);
             }
-            initialParameters.onIndexChange?.(nextIndex);
+            initialParameters.onIndexChange?.(replacement.seriesKey, items[nextIndex]?.key || items[nextIndex]?.name || items[nextIndex]);
             setError('');
         } catch (failure) { setError(failure.message); }
     }
@@ -64,7 +64,7 @@ export function Controller({ initialParameters = {} }) {
         const path = item.path || `${data.path}/${item}`;
         showRemoteFile(path).then(() => {
             setIndex(next);
-            initialParameters.onIndexChange?.(next);
+            initialParameters.onIndexChange?.(data.seriesKey, item.key || item.name || item);
         }).catch(failure => setError(failure.message));
     }
 
