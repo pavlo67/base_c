@@ -2,14 +2,13 @@ import { h } from 'preact';
 import { appReferenceComponents } from '@app-components';
 import { Path } from '../../apps-framework/js/path.jsx';
 
-export function View({ data, error, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect,
-    referencesListHeight, onReferenceDividerPointerDown, onErrorClose, referenceParameters }) {
+export function View({ data, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect,
+    referencesListHeight, onReferenceDividerPointerDown, referenceParameters }) {
     const parentOffset = data.path ? 1 : 0;
     const reference = showingReferences ? data.entries[selectedIndex - parentOffset] : null;
     const ReferenceComponent = reference ? appReferenceComponents[reference.type] : null;
     return (
         <>
-            {error && <section class="error error--closable">{error.message}<button onClick={onErrorClose}>×</button></section>}
             <section class="nc" tabIndex={0} onKeyDown={event => {
                 if (!active) {
                     return;

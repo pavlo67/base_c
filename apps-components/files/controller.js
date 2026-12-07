@@ -1,14 +1,19 @@
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { get } from '../../apps-framework/js/http.js';
+import { MessagesProvider, useMessages } from '../../apps-framework/js/messages.jsx';
 import { View } from './view.jsx';
 
 export function Controller({ initialParameters = {} }) {
+    return h(MessagesProvider, null, h(FilesController, {initialParameters}));
+}
+
+function FilesController({ initialParameters }) {
     const [data, setData] = useState({ path: '', entries: [] });
-    const [error, setError] = useState(null);
     const [showingReferences, setShowingReferences] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [referencesListHeight, setReferencesListHeight] = useState(55);
+    const { error: showError } = useMessages();
 
     useEffect(() => {
         open(initialParameters.path || '');
@@ -32,7 +37,6 @@ export function Controller({ initialParameters = {} }) {
 
     return h(View, {
         data,
-        error,
         selectedIndex,
         showingReferences,
         active: initialParameters.active,
@@ -41,7 +45,6 @@ export function Controller({ initialParameters = {} }) {
         onSelect: selectIndex,
         referencesListHeight,
         onReferenceDividerPointerDown,
-        onErrorClose: () => setError(null),
         referenceParameters: {
             viewerReplaceList: initialParameters.viewerReplaceList,
             viewerIndex: initialParameters.viewerIndex
@@ -52,14 +55,13 @@ export function Controller({ initialParameters = {} }) {
         try {
             const nextData = await get('files', 'list', { path });
             showDirectory(nextData);
-            setError(null);
         } catch (failure) {
             const requestedPath = path || '/';
             const fallback = await openNearestParent(path);
             if (fallback) {
                 showDirectory(fallback);
             }
-            setError({message: failure.message, path: requestedPath});
+            showError(`${requestedPath}: ${failure.message}`);
         }
     }
 
@@ -88,9 +90,8 @@ export function Controller({ initialParameters = {} }) {
             setShowingReferences(true);
             const firstIndex = nextData.entries.length ? 1 : 0;
             setSelectedIndex(firstIndex);
-            setError(null);
         } catch (error) {
-            setError({message: error.message, path});
+            showError(`${path}: ${error.message}`);
         }
     }
 

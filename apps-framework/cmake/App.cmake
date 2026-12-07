@@ -154,6 +154,7 @@ function(app_frontend)
             "${selectedMAIN}" "${selectedINDEX}" "${selectedVITE_CONFIG}" "${selectedSTYLE}"
             "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx"
             "${APP_FRAMEWORK_DIRECTORY}/js/path.jsx"
+            "${APP_FRAMEWORK_DIRECTORY}/js/messages.jsx"
             "${componentsModule}" ${frontendComponentSources}
         COMMENT "Building ${PROJECT_NAME} frontend"
         VERBATIM
