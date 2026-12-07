@@ -207,10 +207,14 @@ function(app_install)
     install(DIRECTORY "${frontendDist}/" DESTINATION "share/${PROJECT_NAME}")
     if(APP_INSTALL_LINK_DIRECTORY)
         install(CODE "
-            file(MAKE_DIRECTORY \"${APP_INSTALL_LINK_DIRECTORY}\")
-            execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
-                \"\${CMAKE_INSTALL_PREFIX}/bin/${APP_TARGET}\"
-                \"${APP_INSTALL_LINK_DIRECTORY}/${APP_LINK_NAME}\")
+            get_filename_component(appInstallBinDirectory \"\${CMAKE_INSTALL_PREFIX}/bin\" ABSOLUTE)
+            get_filename_component(appLinkDirectory \"${APP_INSTALL_LINK_DIRECTORY}\" ABSOLUTE)
+            if(NOT appLinkDirectory STREQUAL appInstallBinDirectory)
+                file(MAKE_DIRECTORY \"${APP_INSTALL_LINK_DIRECTORY}\")
+                execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink
+                    \"\${CMAKE_INSTALL_PREFIX}/bin/${APP_TARGET}\"
+                    \"${APP_INSTALL_LINK_DIRECTORY}/${APP_LINK_NAME}\")
+            endif()
         ")
     endif()
 endfunction()
