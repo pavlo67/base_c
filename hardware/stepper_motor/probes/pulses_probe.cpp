@@ -1,5 +1,6 @@
 #include "hardware/stepper_motor/config/platform_config.h"
 #include "hardware/gpio/gpio.h"
+#include "defines_base.h"
 
 #include <charconv>
 #include <chrono>
@@ -9,8 +10,6 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-
-constexpr const char* HARDWARE_CONFIG_PATH = "machina.yaml";
 
 constexpr float SPEED_DEG_S = 20;
 constexpr int   STEP_LOW_US = 1e6 / (SPEED_DEG_S / 0.225) - 15;
@@ -42,10 +41,10 @@ int main(int argc, char** argv) {
         movements.push_back(pulses);
     }
 
-    printf("[PUL] Load pan hardware from %s\n", HARDWARE_CONFIG_PATH);
+    printf("[PUL] Load pan hardware from %s\n", CONFIG_FILENAME);
     std::array<StepperMotorRunConfig, 2> motors;
     ComponentStateMove section("pan", "tilt");
-    if (!section.load(Config(HARDWARE_CONFIG_PATH))) { return EXIT_FAILURE; }
+    if (!section.load(Config(CONFIG_FILENAME))) { return EXIT_FAILURE; }
     section.getMotors(motors);
     const auto& pan = motors[0];
     printf("[PUL] pan pins (BCM): PUL/STEP=%d DIR=%d ENA=%d\n",

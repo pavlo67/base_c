@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
+#include "defines_base.h"
 #include "gpio.h"
 #include "hardware/stepper_motor/config/platform_config.h"
 #include <array>
 
 namespace {
-    constexpr const char* HARDWARE_CONFIG_PATH = "machina.yaml";
     std::array<unsigned, 2> GPIO_TEST_PINS{};
     unsigned PIN = 0;
     unsigned OTHER = 0;
@@ -13,10 +13,10 @@ namespace {
 
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
-    printf("[GPIO] Load pan hardware from %s\n", HARDWARE_CONFIG_PATH);
+    printf("[GPIO] Load pan hardware from %s\n", CONFIG_FILENAME);
     std::array<StepperMotorRunConfig, 2> motors;
     ComponentStateMove section("pan", "tilt");
-    if (!section.load(Config(HARDWARE_CONFIG_PATH))) { return EXIT_FAILURE; }
+    if (!section.load(Config(CONFIG_FILENAME))) { return EXIT_FAILURE; }
     section.getMotors(motors);
     const auto& pan = motors[0];
     GPIO_TEST_PINS = {pan.pinStep_, pan.pinDir_};

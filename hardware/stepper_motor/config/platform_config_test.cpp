@@ -1,4 +1,5 @@
 #include "platform_config.h"
+#include "defines_base.h"
 #include "hardware/gpio/component_state_gpio.h"
 #include "lib/gtest_stdout.h"
 #include "lib/strlib.h"
@@ -164,7 +165,7 @@ TEST(PlatformMotor, YamlConversionAndInPlaceReload) {
     printf("[PLT] Load physical disk configurations and reject an invalid tilt reload\n");
     const auto directory = std::filesystem::temp_directory_path() /
         ("platform_config_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    const std::filesystem::path path = "machina.yaml";
+    const std::filesystem::path path = CONFIG_FILENAME;
     ASSERT_TRUE(std::filesystem::create_directory(directory));
     struct Cleanup {
         std::filesystem::path directory_;

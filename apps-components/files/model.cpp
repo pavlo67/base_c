@@ -1,4 +1,6 @@
 #include "model.hpp"
+
+#include "defines_base.h"
 #include "../../lib/references/references.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -85,7 +87,7 @@ static Json::Value list_references(const fs::path& root, const std::string& inpu
 }
 
 static bool is_references_filename(const std::string& name) {
-    constexpr const char* suffix = ".references.jlist";
+    constexpr const char* suffix = REFERENCES_FILE_SUFFIX;
     return name.size() >= std::char_traits<char>::length(suffix)
         && name.compare(name.size() - std::char_traits<char>::length(suffix), std::char_traits<char>::length(suffix), suffix) == 0;
 }

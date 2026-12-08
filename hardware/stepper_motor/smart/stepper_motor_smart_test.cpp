@@ -1,4 +1,5 @@
 #include "../stepper_motor.h"
+#include "defines_base.h"
 #include "stepper_motor_smart.h"
 #include "hardware/stepper_motor/stepper_motor_test_config.h"
 
@@ -517,7 +518,7 @@ TEST_F(StepperMotorTest, configuredPlatformPairCompletesWithoutClaimingEnablePin
     printf("[PAIR] Load configured mechanics and execute 10/5 degrees through prepare/update\n");
     std::array<StepperMotorRunConfig, 2> configs{};
     ComponentStateMove section("pan", "tilt");
-    ASSERT_TRUE(section.load(Config("machina.yaml")));
+    ASSERT_TRUE(section.load(Config(CONFIG_FILENAME)));
     section.getMotors(configs);
     for (const float direction : {1.0F, -1.0F}) {
         std::array<StepperMotorSmart, 2> motors{

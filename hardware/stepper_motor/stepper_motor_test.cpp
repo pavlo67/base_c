@@ -1,4 +1,5 @@
 #include "stepper_motor.h"
+#include "defines_base.h"
 #include "hardware/stepper_motor/stepper_motor_test_config.h"
 
 #include <gtest/gtest.h>
@@ -27,15 +28,14 @@ const float LIMIT1            = -2.25F;
 const float LIMIT2            =  2.25F;
 const float TARGET_CHANGE_DEG = 91.0F;
 
-constexpr const char* HARDWARE_CONFIG_PATH = "machina.yaml";
 StepperMotorRunConfig testPanHardware;
 
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
-    printf("[MOT] Load pan hardware from %s\n", HARDWARE_CONFIG_PATH);
+    printf("[MOT] Load pan hardware from %s\n", CONFIG_FILENAME);
     std::array<StepperMotorRunConfig, 2> motors;
     ComponentStateMove section("pan", "tilt");
-    if (!section.load(Config(HARDWARE_CONFIG_PATH))) { return EXIT_FAILURE; }
+    if (!section.load(Config(CONFIG_FILENAME))) { return EXIT_FAILURE; }
     section.getMotors(motors);
     testPanHardware = motors[0];
     std::string optionsError;

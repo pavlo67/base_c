@@ -1,5 +1,7 @@
 #include "references.hpp"
 
+#include "defines_base.h"
+
 #include <fstream>
 #include <sstream>
 
@@ -57,7 +59,7 @@ bool writeReferencesFile(const std::string& filepath, const std::vector<Referenc
 }
 
 std::string referencesFilename(const std::string& identifier) {
-    return identifier + ".references.jlist";
+    return identifier + REFERENCES_FILE_SUFFIX;
 }
 
 Json::Value referenceToJson(const Reference& reference) {

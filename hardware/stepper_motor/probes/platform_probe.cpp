@@ -1,5 +1,7 @@
 #include "lib/strlib.h"
 
+#include "defines_base.h"
+
 #include "hardware/gpio/gpio.h"
 #include "hardware/stepper_motor/config/platform_config.h"
 #include "hardware/stepper_motor/dumb/stepper_motor_dumb.h"
@@ -32,7 +34,7 @@ int main(int argc, char** argv) {
         movements.push_back(angles);
     }
 
-    const Config config(CONFIG_PATH);
+    const Config config(CONFIG_FILENAME);
     std::array<StepperMotorRunConfig, 2> configs{};
     ComponentStateMove section("pan", "tilt");
     if (!section.load(config)) { return EXIT_FAILURE; }
