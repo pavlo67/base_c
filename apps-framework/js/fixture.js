@@ -23,7 +23,7 @@ export async function fixture(component) {
     writeFileSync(join(root, 'frames.references.jlist'),
         JSON.stringify(['detection_range', 'frame-1', {score: 0.9, originalsPath: join(root, 'sub')}, [['sub', 'a.png', 'b.png']]]) + '\n');
     writeFileSync(join(root, 'frames.details.jlist'),
-        '["detection_range_details","frame-1",{"lines":[[1,7,"7/3/5, pos[50+-10 50+-8]"]]},[]]\n');
+        '{"type":"detection_range_details","key":"frame-1","lines":[{"n":1,"objN":7,"line":"7/3/5, pos[50+-10 50+-8]"}]}\n');
     const port = component === 'files' ? 18081 : 18082;
     const base = `http://127.0.0.1:${port}`;
     const executable = process.env.APP_EXECUTABLE || resolve('../_build/apps', component, `app_${component}`);
