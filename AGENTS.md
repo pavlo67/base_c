@@ -58,7 +58,7 @@ AGENTS.md в git-підмодулях — це копії кореневого A
 Всі поля обʼєктів і структур з методами повинні закінчуватись підкреслюванням, наприклад: `original_` (але це не стосується структур, 
 в яких нема методів).
 
-Never create overloaded functions or methods. Every function or method must have a unique name within its scope, 
+Never create overloaded functions or cv. Every function or method must have a unique name within its scope, 
 regardless of differences in parameter types, parameter count, qualifiers, or return type. If two operations require 
 different signatures, give them different, descriptive names.
 

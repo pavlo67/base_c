@@ -33,7 +33,7 @@ This is a project-specific MVC-inspired division, not a requirement to follow cl
 
 ## 4. HTTP API — agreed permanent conventions
 
-This is an HTTP command/resource API, not an attempt to conform to REST ideology. Do not introduce additional application methods merely to follow REST conventions.
+This is an HTTP command/resource API, not an attempt to conform to REST ideology. Do not introduce additional application cv merely to follow REST conventions.
 
 | Method | Meaning | Parameters |
 | --- | --- | --- |
@@ -170,9 +170,9 @@ When evolving this repository, keep changes small, preserve component boundaries
 
 ## 10. Mandatory source style
 
-- In main.cpp, define main() first, after includes, constants, types, static variables and helper declarations (without bodies). In other .cpp files, put declarations first, primary functions/methods next and helper definitions last.
-- All fields of classes and structs with methods end in an underscore (e.g. original_). Plain structs without methods are exempt.
-- Never create overloaded functions or methods. Every function or method must have a unique name within its scope, regardless of parameter types, count, qualifiers or return type. Use descriptive distinct names. This applies to our code, not third-party APIs.
+- In main.cpp, define main() first, after includes, constants, types, static variables and helper declarations (without bodies). In other .cpp files, put declarations first, primary functions/cv next and helper definitions last.
+- All fields of classes and structs with cv end in an underscore (e.g. original_). Plain structs without cv are exempt.
+- Never create overloaded functions or cv. Every function or method must have a unique name within its scope, regardless of parameter types, count, qualifiers or return type. Use descriptive distinct names. This applies to our code, not third-party APIs.
 - Do not use std::cout or std::cerr in system code; use printf().
 - Always wrap single-statement if/for/while bodies in braces.
 - Use EXIT_SUCCESS and EXIT_FAILURE instead of numeric return codes when expressing process success or failure.
