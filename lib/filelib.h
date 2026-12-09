@@ -28,6 +28,7 @@ bool        isImagePath(const std::filesystem::path& path);
 bool        parseImageNumber(const std::filesystem::path& path, uint64_t& number);
 bool        parsePathNumberPrefix(const std::filesystem::path& path, uint64_t& number, unsigned& width);
 std::string makeTimestamp();
+std::string makeDateTimestamp();
 std::string makeNumberedName(uint64_t number, const std::string& extension, unsigned width);
 bool        isNameUsed(const std::string& name, const std::vector<std::filesystem::path>& firstPaths,
             const std::vector<std::filesystem::path>& secondPaths);

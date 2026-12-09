@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstring>
 #include <cerrno>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -55,6 +56,20 @@ std::string makeTimestamp() {
     const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
     return std::to_string(timestamp);
+}
+
+std::string makeDateTimestamp() {
+    const auto now = std::chrono::system_clock::now();
+    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
+    const std::time_t time = std::chrono::system_clock::to_time_t(now);
+    const std::tm* localTime = std::localtime(&time);
+    if (!localTime) {
+        return makeTimestamp();
+    }
+    std::ostringstream stream;
+    stream << std::put_time(localTime, "%Y_%m_%d_%H_%M_%S") << "_" << std::setw(3) << std::setfill('0')
+        << milliseconds.count();
+    return stream.str();
 }
 
 std::string makeNumberedName(uint64_t number, const std::string& extension, unsigned width) {
