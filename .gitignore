@@ -1,7 +1,5 @@
 # Configs
 machina.yaml
-defines.h
-defines_base.h
 
 # Video artifacts
 *.jpg
@@ -13,6 +11,7 @@ defines_base.h
 cmake-build-debug/
 cmake-build-release/
 _build/
+_build_debug/
 build/
 .idea/
 .codex/
@@ -20,6 +19,7 @@ build/
 CMakeFiles/
 node_modules/
 dist/
+_generated/
 
 # Log files, reports, archives, backups
 _log/
