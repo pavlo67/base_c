@@ -6,6 +6,11 @@ if [ ! -r "$LIBRARY" ]; then
     exit 1
 fi
 . "$LIBRARY"
+GSYNC="$HOME/bin/gsync"
+if [ ! -x "$GSYNC" ]; then
+    printf "[ga] ERROR: shared-file sync script is missing or not executable: %s\n" "$GSYNC"
+    exit 1
+fi
 ga_commands='
 echo ""
 git add . || exit $?
@@ -21,11 +26,8 @@ fi
 git push --force-with-lease origin HEAD
 '
 # Synchronize before any staging, commits or pushes, including the submodule files.
-git submodule foreach '
-    if [ -f ./s ]; then
-        sh ./s || exit $?
-    fi
-' || exit $?
+git submodule foreach '"$HOME/bin/gsync"' || exit $?
+"$GSYNC" || exit $?
 
 git submodule foreach "$ga_commands" || exit $?
 

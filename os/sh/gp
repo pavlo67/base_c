@@ -8,6 +8,11 @@ if [ ! -r "$LIBRARY" ]; then
     exit 1
 fi
 . "$LIBRARY"
+GSYNC="$HOME/bin/gsync"
+if [ ! -x "$GSYNC" ]; then
+    printf "[gp] ERROR: shared-file sync script is missing or not executable: %s\n" "$GSYNC"
+    exit 1
+fi
 
 # This check belongs to gp: it validates the index that submodule update uses.
 gp_validate_modules() (
@@ -145,8 +150,5 @@ git submodule foreach --recursive '
 '
 
 # Updates/checkouts must finish before copying the parent's shared files.
-git submodule foreach --recursive '
-    if [ -f ./s ]; then
-        sh ./s || exit $?
-    fi
-'
+git submodule foreach --recursive '"$HOME/bin/gsync"'
+"$GSYNC"
