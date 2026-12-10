@@ -48,7 +48,7 @@ function FilesController({ initialParameters }) {
         referenceComponents: initialParameters.referenceComponents || {},
         referenceParameters: {
             viewerReplaceList: initialParameters.viewerReplaceList,
-            viewerIndex: initialParameters.viewerIndex
+            viewerMove: initialParameters.viewerMove
         }
     });
 

@@ -22,7 +22,7 @@ export function Controller({ initialParameters = {} }) {
         };
         addEventListener('keydown', onKeyDown);
         return () => removeEventListener('keydown', onKeyDown);
-    }, [data, index]);
+    }, [data, index, initialParameters.active]);
 
     return h(View, {data, index, error, content, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate});
 
