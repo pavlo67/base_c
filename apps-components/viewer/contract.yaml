@@ -1,7 +1,7 @@
 component: viewer
 endpoints:
   GET /list:
-    query: {type: object, properties: {path: {type: string}}, additionalProperties: false}
+    query: {type: object, properties: {path: {type: string}, mimePrefix: {type: string}}, additionalProperties: false}
     response:
       type: object
       required: [path, absolutePath, images]

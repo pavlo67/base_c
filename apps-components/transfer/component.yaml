@@ -1,0 +1,4 @@
+backend:
+  cpp:
+    header: model.hpp
+    register: register_transfer

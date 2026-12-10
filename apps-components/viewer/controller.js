@@ -10,21 +10,73 @@ export function Controller({ initialParameters = {} }) {
     const [index, setIndex] = useState(0);
     const [content, setContent] = useState({src: '', text: '', type: '', textMode: '', dimensions: null});
     const transitionNumber = useRef(0);
+    const actionRunning = useRef(false);
+    const actions = initialParameters.actions || [];
 
+    useEffect(() => { if (initialParameters.directory) { reloadDirectory(initialParameters.directory, 0); } }, [initialParameters.directory]);
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
+    useEffect(() => { if (initialParameters.openRequest) { openSelectedFile(initialParameters.openRequest.path); } }, [initialParameters.openRequest]);
     useEffect(() => { if (initialParameters.viewerReplacement) { replaceList(initialParameters.viewerReplacement); } }, [initialParameters.viewerReplacement]);
     useEffect(() => {
         const onKeyDown = event => {
+            if (!initialParameters.active) { return; }
             const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
-            if (!command || !initialParameters.active) { return; }
-            event.preventDefault();
-            navigate(command[0]);
+            if (command) {
+                event.preventDefault();
+                navigate(command[0]);
+                return;
+            }
+            const action = actions.find(item => item.keys?.includes(event.ctrlKey ? `Ctrl+${event.code}` : event.code));
+            if (action) {
+                event.preventDefault();
+                runAction(action);
+            }
         };
         addEventListener('keydown', onKeyDown);
         return () => removeEventListener('keydown', onKeyDown);
-    }, [data, index, initialParameters.active]);
+    }, [data, index, initialParameters.active, actions]);
 
-    return h(View, {data, index, error, content, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate});
+    return h(View, {data, index, error, content, actions, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate,
+        onAction: runAction});
+
+    // action: {label, icon?, keys?, callback(directory, file) => Promise}; keys are event.code values, 'Ctrl+' prefixed when Ctrl is required;
+    // afterwards the directory is reread at the same index
+    async function runAction(action) {
+        const item = data.images[index];
+        if (!item || actionRunning.current) { return; }
+        actionRunning.current = true;
+        const path = item.path || `${data.path}/${item}`;
+        const separator = path.lastIndexOf('/');
+        const directory = separator <= 0 ? '/' : path.slice(0, separator);
+        try {
+            await action.callback(directory, path.slice(separator + 1));
+            await reloadDirectory(directory, index);
+        } catch (failure) {
+            setError(failure.message);
+        } finally {
+            actionRunning.current = false;
+        }
+    }
+
+    async function reloadDirectory(directory, preferredIndex) {
+        try {
+            const nextData = await get('viewer', 'list', {path: directory});
+            const nextIndex = Math.max(0, Math.min(preferredIndex, nextData.images.length - 1));
+            setData(nextData);
+            setIndex(nextIndex);
+            if (nextData.images.length) {
+                await showRemoteFile(`${nextData.path}/${nextData.images[nextIndex]}`);
+            } else {
+                clearContent();
+            }
+            setError('');
+        } catch (failure) { setError(failure.message); }
+    }
+
+    function clearContent() {
+        ++transitionNumber.current;
+        setContent({src: '', text: '', type: '', textMode: '', dimensions: null});
+    }
 
     async function openSelectedFile(path) {
         try {

@@ -1,7 +1,7 @@
 import { imageNavigationCommands } from './commands.js';
 import { Path } from '../../apps-framework/js/path.jsx';
 
-export function View({ data, index, error, content, pickerEnabled, onOpenFile, onNavigate }) {
+export function View({ data, index, error, content, actions, pickerEnabled, onOpenFile, onNavigate, onAction }) {
     return <>
         <header>
             {pickerEnabled && <input type="file" onChange={event => onOpenFile(event.currentTarget.files[0])} />}
@@ -9,6 +9,9 @@ export function View({ data, index, error, content, pickerEnabled, onOpenFile, o
             <button disabled={!data.images.length} onClick={() => onNavigate('previous')}>{imageNavigationCommands.previous.label}</button>
             <button disabled={!data.images.length} onClick={() => onNavigate('next')}>{imageNavigationCommands.next.label}</button>
             <button disabled={!data.images.length} onClick={() => onNavigate('last')}>{imageNavigationCommands.last.label}</button>
+            {actions.map(action => <button key={action.label} disabled={!data.images.length} onClick={() => onAction(action)}>
+                {action.icon ? `${action.icon} ${action.label}` : action.label}
+            </button>)}
             <span>{data.images.length ? index + 1 : 0}/{data.images.length} {data.images[index]?.name || data.images[index]}{content.dimensions && ` ${content.dimensions.width} * ${content.dimensions.height}`}</span>
         </header>
         {error && <p class="error">{error}</p>}

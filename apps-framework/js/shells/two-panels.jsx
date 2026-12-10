@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 const MINIMUM_PANEL_PERCENT = 20;
 
-// left and right are render functions: active => panel content
-export function TwoPanels({ left, right }) {
+// left and right are render functions: active => panel content; initialActive: 'left' (default) or 'right'
+export function TwoPanels({ left, right, initialActive = 'left' }) {
     const [leftWidth, setLeftWidth] = useState(50);
-    const [activePanel, setActivePanel] = useState('left');
+    const [activePanel, setActivePanel] = useState(initialActive);
     const panelsRef = useRef(null);
     useEffect(() => {
         const main = document.querySelector('main');

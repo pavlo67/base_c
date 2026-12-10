@@ -1,0 +1,16 @@
+component: transfer
+endpoints:
+  POST /move:
+    body:
+      type: object
+      required: [source, targetDirectory]
+      additionalProperties: false
+      properties:
+        source: {type: string}
+        targetDirectory: {type: string}
+    response:
+      type: object
+      required: [path]
+      additionalProperties: false
+      properties:
+        path: {type: string}

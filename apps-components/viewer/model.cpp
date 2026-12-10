@@ -10,14 +10,14 @@
 #include <opencv2/imgcodecs.hpp>
 
 static std::string mime(const fs::path& path);
-static Json::Value list_viewer_images(const fs::path& root, const std::string& input);
+static Json::Value list_viewer_files(const fs::path& root, const std::string& input, const std::string& mimePrefix);
 static void send_viewer_content(const fs::path& root, const std::string& input, httplib::Response& response);
 static bool decode_plz4(const fs::path& path, std::vector<unsigned char>& encoded);
 
 void register_viewer(httplib::Server& server, const fs::path& root) {
     server.Get("/api/viewer/list", [root](const auto& request, auto& response) {
         try {
-            reply(response, list_viewer_images(root, param(request, "path")));
+            reply(response, list_viewer_files(root, param(request, "path"), param(request, "mimePrefix")));
         } catch (...) {
             error(response, "INVALID_PATH", "Path unavailable");
         }
@@ -50,12 +50,13 @@ static std::string mime(const fs::path& path) {
     return "application/octet-stream";
 }
 
-static Json::Value list_viewer_images(const fs::path& root, const std::string& input) {
+// mimePrefix: empty for all regular files, otherwise a MIME type prefix such as "image/"
+static Json::Value list_viewer_files(const fs::path& root, const std::string& input, const std::string& mimePrefix) {
     auto path = safe_path(root, input);
     std::vector<std::string> names;
     for (const auto& entry : fs::directory_iterator(path)) {
         const std::string type = mime(entry.path());
-        if (!entry.is_symlink() && entry.is_regular_file() && type.compare(0, 6, "image/") == 0) {
+        if (!entry.is_symlink() && entry.is_regular_file() && type.compare(0, mimePrefix.size(), mimePrefix) == 0) {
             names.push_back(entry.path().filename().string());
         }
     }

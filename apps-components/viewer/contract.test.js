@@ -16,8 +16,19 @@ it('accepts an absolute directory path', async () => {
     expect((await api('list', {path: f.root})).absolutePath).toBe(f.root);
 });
 
+it('lists all regular files', async () => {
+    expect((await api('list')).images).toEqual([
+        'a.png', 'b.png', 'compact.json', 'formatted.json', 'frames.details.jlist', 'frames.references.jlist', 'note.txt', 'unknown.data'
+    ]);
+});
+
+it('lists files filtered by MIME type prefix', async () => {
+    expect((await api('list', {mimePrefix: 'image/'})).images).toEqual(['a.png', 'b.png']);
+    expect((await api('list', {mimePrefix: 'application/json'})).images).toEqual(['compact.json', 'formatted.json']);
+});
+
 it('lists images and returns bytes', async () => {
-    expect((await api('list')).images).toEqual(['a.png', 'b.png']);
+    expect((await api('list', {mimePrefix: 'image/'})).images).toEqual(['a.png', 'b.png']);
     expect(await api('content', { path: 'a.png' })).toEqual(new Uint8Array(f.png));
 });
 

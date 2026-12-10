@@ -9,6 +9,7 @@ inline constexpr const char* CONFIG_FILENAME = "machina.yaml";
 inline constexpr const char* LOG_DIRECTORY = "_log";
 inline constexpr const char* LOG_REMOTE_DIRECTORY = "_log_remote";
 inline constexpr const char* REFERENCES_FILE_SUFFIX = ".references.jlist";
+inline constexpr const char* OFF_DIRECTORY_PREFIX = "off_";
 
 // #define POINTS_LOG     false
 // #if POINTS_LOG
