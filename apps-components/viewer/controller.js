@@ -1,18 +1,28 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { get, url } from '../../apps-framework/js/http.js';
-import { imageNavigationCommands } from './commands.js';
+import { imageNavigationCommands, viewerSettingsCommands } from './commands.js';
 import { View } from './view.jsx';
+
+const SETTINGS_STORAGE_KEY = 'viewer.settings';
+const DEFAULT_SETTINGS = {zoom: 'fit', smooth: false, textWrap: 'auto'};
+const TEXT_WRAP_MODES = ['auto', 'wrap', 'pre'];
+const ZOOM_STEP = 1.25;
+const MINIMUM_ZOOM = 0.05;
+const MAXIMUM_ZOOM = 64;
 
 export function Controller({ initialParameters = {} }) {
     const [data, setData] = useState({path: '', images: []});
     const [error, setError] = useState('');
     const [index, setIndex] = useState(0);
     const [content, setContent] = useState({src: '', text: '', type: '', textMode: '', dimensions: null});
+    const [settings, setSettings] = useState(loadViewerSettings);
+    const [viewport, setViewport] = useState(null);
     const transitionNumber = useRef(0);
     const actionRunning = useRef(false);
     const actions = initialParameters.actions || [];
 
+    useEffect(() => { saveViewerSettings(settings); }, [settings]);
     useEffect(() => { if (initialParameters.directory) { reloadDirectory(initialParameters.directory, 0); } }, [initialParameters.directory]);
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
     useEffect(() => { if (initialParameters.openRequest) { openSelectedFile(initialParameters.openRequest.path); } }, [initialParameters.openRequest]);
@@ -26,6 +36,12 @@ export function Controller({ initialParameters = {} }) {
                 navigate(command[0]);
                 return;
             }
+            const setting = Object.entries(viewerSettingsCommands).find(([, item]) => item.kind === contentKind(content) && item.keys.includes(event.code));
+            if (setting && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                event.preventDefault();
+                applySetting(setting[0]);
+                return;
+            }
             const action = actions.find(item => item.keys?.includes(event.ctrlKey ? `Ctrl+${event.code}` : event.code));
             if (action) {
                 event.preventDefault();
@@ -34,10 +50,28 @@ export function Controller({ initialParameters = {} }) {
         };
         addEventListener('keydown', onKeyDown);
         return () => removeEventListener('keydown', onKeyDown);
-    }, [data, index, initialParameters.active, actions]);
+    }, [data, index, initialParameters.active, actions, content, settings, viewport]);
 
     return h(View, {data, index, error, content, actions, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate,
-        onAction: runAction});
+        onAction: runAction, kind: contentKind(content), settings, scale: currentScale(), textMode: settings.textWrap === 'auto' ? content.textMode : settings.textWrap,
+        onSetting: applySetting, onViewportResize: setViewport});
+
+    function applySetting(name) {
+        // limits never reverse the zoom direction (a fitted tiny image may already exceed MAXIMUM_ZOOM)
+        if (name === 'zoomIn') { setSettings({...settings, zoom: Math.max(currentScale(), Math.min(MAXIMUM_ZOOM, currentScale() * ZOOM_STEP))}); }
+        if (name === 'zoomOut') { setSettings({...settings, zoom: Math.min(currentScale(), Math.max(MINIMUM_ZOOM, currentScale() / ZOOM_STEP))}); }
+        if (name === 'zoomFit') { setSettings({...settings, zoom: 'fit'}); }
+        if (name === 'zoomActual') { setSettings({...settings, zoom: 1}); }
+        if (name === 'interpolation') { setSettings({...settings, smooth: !settings.smooth}); }
+        if (name === 'textWrap') { setSettings({...settings, textWrap: TEXT_WRAP_MODES[(TEXT_WRAP_MODES.indexOf(settings.textWrap) + 1) % TEXT_WRAP_MODES.length]}); }
+    }
+
+    // CSS pixels per image pixel; in 'fit' mode derived from the viewport and the image dimensions
+    function currentScale() {
+        if (settings.zoom !== 'fit') { return settings.zoom; }
+        if (!content.dimensions || !viewport) { return 1; }
+        return Math.min(viewport.width / content.dimensions.width, viewport.height / content.dimensions.height);
+    }
 
     // action: {label, icon?, keys?, callback(directory, file) => Promise}; keys are event.code values, 'Ctrl+' prefixed when Ctrl is required;
     // afterwards the directory is reread at the same index
@@ -151,6 +185,31 @@ export function Controller({ initialParameters = {} }) {
         }
         if (transition === transitionNumber.current) { setContent({src: source, text, type, textMode: type === 'application/json' && isPrettyJson(text) ? 'pre' : textMode, dimensions}); }
     }
+}
+
+function contentKind(content) {
+    if (content.textMode) { return 'text'; }
+    if (content.type.startsWith('image/')) { return 'image'; }
+    return '';
+}
+
+function loadViewerSettings() {
+    try {
+        const stored = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}');
+        const settings = {...DEFAULT_SETTINGS, ...stored};
+        if (settings.zoom !== 'fit' && !(typeof settings.zoom === 'number' && settings.zoom > 0)) { settings.zoom = DEFAULT_SETTINGS.zoom; }
+        if (!TEXT_WRAP_MODES.includes(settings.textWrap)) { settings.textWrap = DEFAULT_SETTINGS.textWrap; }
+        settings.smooth = settings.smooth === true;
+        return settings;
+    } catch {
+        return {...DEFAULT_SETTINGS};
+    }
+}
+
+function saveViewerSettings(settings) {
+    try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {}
 }
 
 function isPrettyJson(text) {
