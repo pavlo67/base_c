@@ -1,12 +1,11 @@
 import { h } from 'preact';
-import { appReferenceComponents } from '@app-components';
 import { Path } from '../../apps-framework/js/path.jsx';
 
 export function View({ data, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect,
-    referencesListHeight, onReferenceDividerPointerDown, referenceParameters }) {
+    referencesListHeight, onReferenceDividerPointerDown, referenceComponents, referenceParameters }) {
     const parentOffset = data.path ? 1 : 0;
     const reference = showingReferences ? data.entries[selectedIndex - parentOffset] : null;
-    const ReferenceComponent = reference ? appReferenceComponents[reference.type] : null;
+    const ReferenceComponent = reference ? referenceComponents[reference.type] : null;
     return (
         <>
             <section class="nc" tabIndex={0} onKeyDown={event => {

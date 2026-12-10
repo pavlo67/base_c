@@ -1,11 +1,19 @@
 import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Shell } from '@app-shell/main.jsx';
 import '@app-style';
 
 const backendCheckIntervalMs = 3000;
 
-function App() {
+export function renderApp(content) {
+    render(
+        <main>
+            <App>{content}</App>
+        </main>,
+        document.getElementById('app')
+    );
+}
+
+function App({ children }) {
     const [backendAvailable, setBackendAvailable] = useState(true);
 
     useEffect(() => {
@@ -28,13 +36,6 @@ function App() {
 
     return <>
         {!backendAvailable && <p class="backend-warning">Backend is unavailable</p>}
-        <Shell />
+        {children}
     </>;
 }
-
-render(
-    <main>
-        <App />
-    </main>,
-    document.getElementById('app')
-);

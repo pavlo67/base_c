@@ -11,7 +11,6 @@ app_backend(
 app_frontend(
     TECHNOLOGY preact
     COMPONENTS files
-    SHELL single-panel
 )
 app_test()
 app_install()

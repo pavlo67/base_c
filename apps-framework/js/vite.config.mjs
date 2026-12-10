@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,13 +15,14 @@ const preactAliases = {
 };
 const jsDirectory = fileURLToPath(new URL('.', import.meta.url));
 const frameworkDirectory = resolve(jsDirectory, '..');
-const componentsModule = process.env.APP_COMPONENTS_MODULE || resolve(jsDirectory, 'test-components.jsx');
 const sourceDirectory = process.env.APP_SOURCE_DIRECTORY || jsDirectory;
 const distributionDirectory = process.env.APP_DIST_DIRECTORY;
-const mainFile = process.env.APP_MAIN_FILE || resolve(jsDirectory, 'main.jsx');
+const mainFile = process.env.APP_MAIN_FILE;
 const indexFile = process.env.APP_INDEX_FILE || resolve(jsDirectory, 'index.html');
 const styleFile = process.env.APP_STYLE_FILE || resolve(jsDirectory, 'style.css');
-const shell = process.env.APP_SHELL || 'single-panel';
+const componentDirectories = readComponentDirectories(process.env.APP_COMPONENT_DIRECTORIES_FILE);
+const componentAliases = Object.fromEntries(Object.entries(componentDirectories)
+    .map(([name, directory]) => [`@components/${name}`, directory]));
 if (!distributionDirectory) {
     throw Error('APP_DIST_DIRECTORY is required');
 }
@@ -30,14 +32,15 @@ export default defineConfig(({ command, mode }) => ({
     plugins: [preact()],
     resolve: {
         alias: {
-            '@app-components': componentsModule,
-            '@app-shell': resolve(jsDirectory, 'shells', shell),
+            '@app-framework': jsDirectory,
             '@app-style': styleFile,
+            ...componentAliases,
             ...preactAliases
         }
     },
     server: {
-        fs: { allow: [jsDirectory, frameworkDirectory, resolve(componentsModule, '..'), process.env.APP_COMPONENT_DIRECTORY].filter(Boolean) }
+        fs: { allow: [jsDirectory, frameworkDirectory, sourceDirectory, mainFile && resolve(mainFile, '..'),
+            ...Object.values(componentDirectories), process.env.APP_COMPONENT_DIRECTORY].filter(Boolean) }
     },
     build: {
         outDir: distributionDirectory,
@@ -49,3 +52,11 @@ export default defineConfig(({ command, mode }) => ({
         environment: 'node'
     }
 }));
+
+// file: JSON object {componentName: componentDirectory}, written by app_frontend()
+function readComponentDirectories(file) {
+    if (!file) {
+        return {};
+    }
+    return JSON.parse(readFileSync(file, 'utf8'));
+}

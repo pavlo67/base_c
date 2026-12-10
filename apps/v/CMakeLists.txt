@@ -13,9 +13,6 @@ app_backend(
 app_frontend(
     TECHNOLOGY preact
     COMPONENTS files viewer detection_range
-    SLOTS files viewer
-    REFERENCE_COMPONENTS detection_range
-    SHELL two-panels
 )
 app_test()
 app_install()

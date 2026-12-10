@@ -45,6 +45,7 @@ function FilesController({ initialParameters }) {
         onSelect: selectIndex,
         referencesListHeight,
         onReferenceDividerPointerDown,
+        referenceComponents: initialParameters.referenceComponents || {},
         referenceParameters: {
             viewerReplaceList: initialParameters.viewerReplaceList,
             viewerIndex: initialParameters.viewerIndex

@@ -12,9 +12,11 @@ cd apps-framework/js && npm install
 
 Every application is an independent CMake project in `../apps/<name>/`. Component locations are supplied explicitly through `APP_COMPONENTS_DIRECTORIES`; the `Makefile` defaults `COMPONENTS_DIRECTORIES` to `../apps-components`. A component provides its own CMake target, backend composition description and independent HTTP contract test.
 
-`files` is a Manual application. Its `CMakeLists.txt` calls the framework helpers and `main.cpp` explicitly composes the backend routes.
+Every application has a handwritten `main.jsx`: it imports component controllers, selects a shell and connects the components.
 
-`images` is an Auto application. Its handwritten `CMakeLists.txt` calls the generator, while `app.yaml` declares the supported backend, frontend, shell and selected components. The generator writes `_generated/main.cpp`, `_generated/app.cmake` and its application-level `make_and_install`; the generated CMake file calls the same helpers as a Manual application.
+In a Manual application `CMakeLists.txt` calls the framework helpers and `main.cpp` explicitly composes the backend routes.
+
+In an Auto application the handwritten `CMakeLists.txt` calls the generator, while `app.yaml` declares the supported backend, frontend and selected components. The generator writes `_generated/main.cpp`, `_generated/app.cmake` and its application-level `make_and_install`; the generated CMake file calls the same helpers as a Manual application.
 
 `../apps-framework/_apps_template/manual` and `../apps-framework/_apps_template/auto` are minimal files to copy into a new application directory. They are not framework build dependencies.
 

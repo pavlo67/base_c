@@ -55,18 +55,16 @@ function(app_backend)
 endfunction()
 
 function(app_frontend)
-    cmake_parse_arguments(APP "" "TECHNOLOGY;SHELL;MAIN;INDEX;VITE_CONFIG;STYLE" "COMPONENTS;SLOTS;REFERENCE_COMPONENTS" ${ARGN})
+    cmake_parse_arguments(APP "" "TECHNOLOGY;INDEX;VITE_CONFIG;STYLE" "COMPONENTS;MISSING_COMPONENTS" ${ARGN})
     if(NOT APP_TECHNOLOGY STREQUAL "preact")
         message(FATAL_ERROR "app_frontend ERROR: unsupported frontend technology: ${APP_TECHNOLOGY}")
     endif()
-    if(NOT APP_SHELL OR NOT APP_COMPONENTS)
-        message(FATAL_ERROR "app_frontend ERROR: SHELL and COMPONENTS are required")
+    if(NOT APP_COMPONENTS)
+        message(FATAL_ERROR "app_frontend ERROR: COMPONENTS is required")
     endif()
-    if(NOT APP_SLOTS)
-        set(APP_SLOTS "${APP_COMPONENTS}")
-    endif()
-    if(NOT EXISTS "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx")
-        message(FATAL_ERROR "app_frontend ERROR: unsupported shell: ${APP_SHELL}")
+    set(selectedMAIN "${CMAKE_CURRENT_SOURCE_DIR}/main.jsx")
+    if(NOT EXISTS "${selectedMAIN}")
+        message(FATAL_ERROR "app_frontend ERROR: application frontend entry is missing: ${selectedMAIN}")
     endif()
     set(componentDirectories)
     set(frontendComponentSources)
@@ -75,13 +73,6 @@ function(app_frontend)
         list(APPEND componentDirectories "${componentDirectory}")
         list(APPEND frontendComponentSources "${componentDirectory}/controller.js" "${componentDirectory}/view.jsx")
     endforeach()
-    if(APP_MAIN)
-        set(selectedMAIN "${APP_MAIN}")
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.jsx")
-        set(selectedMAIN "${CMAKE_CURRENT_SOURCE_DIR}/main.jsx")
-    else()
-        set(selectedMAIN "${APP_FRAMEWORK_DIRECTORY}/js/main.jsx")
-    endif()
     if(APP_INDEX)
         set(selectedINDEX "${APP_INDEX}")
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/index.html")
@@ -106,31 +97,28 @@ function(app_frontend)
     find_program(APP_NODE_EXECUTABLE node REQUIRED)
     set(frontendSource "${CMAKE_BINARY_DIR}/frontend-source")
     file(MAKE_DIRECTORY "${frontendSource}")
-    set(componentsModule "${frontendSource}/app-components.jsx")
-    file(WRITE "${componentsModule}" "")
+    set(componentDirectoriesFile "${frontendSource}/app-component-directories.json")
+    set(componentDirectoriesJson "{\n")
+    set(componentSeparator "")
     foreach(component IN LISTS APP_COMPONENTS)
         app_find_component_directory("${component}" componentDirectory)
-        file(APPEND "${componentsModule}" "import { Controller as ${component}Controller } from \"${componentDirectory}/controller.js\";\n")
+        string(APPEND componentDirectoriesJson "${componentSeparator}    \"${component}\": \"${componentDirectory}\"")
+        set(componentSeparator ",\n")
     endforeach()
-    file(APPEND "${componentsModule}" "\nexport const appComponents = {\n")
-    foreach(component IN LISTS APP_COMPONENTS)
-        file(APPEND "${componentsModule}" "    \"${component}\": ${component}Controller,\n")
+    foreach(component IN LISTS APP_MISSING_COMPONENTS)
+        string(APPEND componentDirectoriesJson "${componentSeparator}    \"${component}\": \"${APP_FRAMEWORK_DIRECTORY}/js/missing-component\"")
+        set(componentSeparator ",\n")
     endforeach()
-    file(APPEND "${componentsModule}" "};\n")
-    file(APPEND "${componentsModule}" "\nexport const appComponentSlots = [\n")
-    foreach(component IN LISTS APP_SLOTS)
-        if(component STREQUAL "__app_missing_component__")
-            file(APPEND "${componentsModule}" "    null,\n")
-        else()
-            file(APPEND "${componentsModule}" "    \"${component}\",\n")
-        endif()
-    endforeach()
-    file(APPEND "${componentsModule}" "];\n")
-    file(APPEND "${componentsModule}" "\nexport const appReferenceComponents = {\n")
-    foreach(component IN LISTS APP_REFERENCE_COMPONENTS)
-        file(APPEND "${componentsModule}" "    \"${component}\": ${component}Controller,\n")
-    endforeach()
-    file(APPEND "${componentsModule}" "};\n")
+    string(APPEND componentDirectoriesJson "\n}\n")
+    file(CONFIGURE OUTPUT "${componentDirectoriesFile}" CONTENT "${componentDirectoriesJson}" @ONLY)
+    set(frameworkFrontendSources
+        "${APP_FRAMEWORK_DIRECTORY}/js/app.jsx"
+        "${APP_FRAMEWORK_DIRECTORY}/js/http.js"
+        "${APP_FRAMEWORK_DIRECTORY}/js/path.jsx"
+        "${APP_FRAMEWORK_DIRECTORY}/js/messages.jsx"
+        "${APP_FRAMEWORK_DIRECTORY}/js/missing-component/controller.js"
+        "${APP_FRAMEWORK_DIRECTORY}/js/shells/single-panel.jsx"
+        "${APP_FRAMEWORK_DIRECTORY}/js/shells/two-panels.jsx")
     file(READ "${selectedINDEX}" frontendIndex)
     string(REPLACE "src=\"/main.jsx\"" "src=\"/@fs${selectedMAIN}\"" frontendIndex "${frontendIndex}")
     file(WRITE "${frontendSource}/index.html" "${frontendIndex}")
@@ -141,8 +129,7 @@ function(app_frontend)
     add_custom_command(
         OUTPUT "${frontendStamp}"
         COMMAND "${CMAKE_COMMAND}" -E env
-            "APP_COMPONENTS_MODULE=${componentsModule}"
-            "APP_SHELL=${APP_SHELL}"
+            "APP_COMPONENT_DIRECTORIES_FILE=${componentDirectoriesFile}"
             "APP_SOURCE_DIRECTORY=${frontendSource}"
             "APP_MAIN_FILE=${selectedMAIN}"
             "APP_INDEX_FILE=${frontendSource}/index.html"
@@ -152,10 +139,7 @@ function(app_frontend)
             build --config "${selectedVITE_CONFIG}"
         DEPENDS
             "${selectedMAIN}" "${selectedINDEX}" "${selectedVITE_CONFIG}" "${selectedSTYLE}"
-            "${APP_FRAMEWORK_DIRECTORY}/js/shells/${APP_SHELL}/main.jsx"
-            "${APP_FRAMEWORK_DIRECTORY}/js/path.jsx"
-            "${APP_FRAMEWORK_DIRECTORY}/js/messages.jsx"
-            "${componentsModule}" ${frontendComponentSources}
+            "${componentDirectoriesFile}" ${frameworkFrontendSources} ${frontendComponentSources}
         COMMENT "Building ${PROJECT_NAME} frontend"
         VERBATIM
     )

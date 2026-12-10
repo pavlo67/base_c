@@ -19,7 +19,9 @@ This repository is a draft reusable framework for small, component-oriented appl
 | Contract (`contract.yaml`) | Language-independent description of the public HTTP interface and data structures. |
 | Tests (`contract.test.js`) | Independent black-box tests through the public HTTP interface, using the contract and checking behavior. |
 
-This is a project-specific MVC-inspired division, not a requirement to follow classical MVC terminology. The controller lives on the frontend; the model includes server handlers. Components should not depend on each other's implementation details. The shell is the composition point.
+This is a project-specific MVC-inspired division, not a requirement to follow classical MVC terminology. The controller lives on the frontend; the model includes server handlers. Components should not depend on each other's implementation details or on the application composition: everything a component receives from other components comes through its `initialParameters`.
+
+The application frontend entry `main.jsx` (mandatory in every application, always handwritten) is the frontend composition point. It imports component controllers, selects a shell, connects components through `initialParameters` and calls `renderApp()`. A shell is a pure layout component without knowledge of any component.
 
 ## 3. Technology stack
 
@@ -113,11 +115,15 @@ cpp/                        # framework C++ utilities
   model.hpp
 cmake/                       # CMake helpers used by independent applications
 generator/                   # optional app.yaml generator
-js/                         # shared JavaScript utilities and application frontend
+js/                         # shared JavaScript utilities and frontend building blocks
+  app.jsx                   # renderApp(): backend check and rendering into #app
+  shells/                   # pure layout components
+    single-panel.jsx        # SinglePanel
+    two-panels.jsx          # TwoPanels: left/right render functions active => content
+  missing-component/        # substitute for an unavailable optional component (Controller = null)
   fixture.js
   http.js
   index.html
-  main.jsx
   style.css
   testing.js
   vite.config.mjs
@@ -125,31 +131,32 @@ js/                         # shared JavaScript utilities and application fronte
 _apps_template/              # copyable Manual and Auto examples
 <component-root>/            # explicitly supplied application-component roots
   files/CMakeLists.txt
-  images/CMakeLists.txt
+  viewer/CMakeLists.txt
 ../apps/                     # independent application projects and Make entry point
   Makefile
-  files/CMakeLists.txt       # Manual example
-  images/CMakeLists.txt      # Auto example
+  <app>/CMakeLists.txt
+  <app>/main.cpp             # Manual backend entry (Auto: _generated/main.cpp)
+  <app>/main.jsx             # frontend entry, mandatory
 info.md
 README.md
 ```
 
 The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. `APP_COMPONENTS_DIRECTORIES` explicitly supplies one or more component roots; `../apps/Makefile` provides `../apps-components` as its default. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
 
-`app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. The standard Vite setup uses the explicitly supplied frontend file first, then a same-named application file, then the framework file. The current `single-panel` shell composes one frontend component through Vite aliases; complex layouts are intentionally not predesigned.
+`app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. `app_frontend(TECHNOLOGY preact COMPONENTS ... [MISSING_COMPONENTS ...])` requires the application `main.jsx` and stops configuration without it. For `index.html`, `vite.config.mjs` and `style.css` the standard Vite setup uses the explicitly supplied file first, then a same-named application file, then the framework file.
 
-An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend`, `shell` and `components`. Each component's `component.yaml` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files. CMake runs it during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
+`main.jsx` imports through Vite aliases: `@app-framework/...` is the framework `js/` directory, `@components/<name>/...` is the directory of each component listed in `COMPONENTS`. A component listed in `MISSING_COMPONENTS` resolves to `missing-component`, so its `Controller` is `null` and `main.jsx` decides what to show instead. Complex layouts are intentionally not predesigned.
+
+An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend` and `components`; the shell is selected in `main.jsx`, not in the manifest. Each component's `component.yaml` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack and the presence of `main.jsx`, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files; it never generates or changes `main.jsx`. An unavailable optional component is omitted from the backend and passed to `app_frontend()` as `MISSING_COMPONENTS`. CMake runs the generator during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
 
 From the repository root:
 
 ```sh
 cd apps-framework/js && npm install
-make -C ../apps build APP=files
-make -C ../apps run APP=files ROOT=/path/to/files
-make -C ../apps test APP=files
-make -C ../apps install APP=files
-make -C ../apps build APP=images
-make -C ../apps test APP=images
+make -C ../apps build APP=<app>
+make -C ../apps run APP=<app> ROOT=/path/to/files
+make -C ../apps test APP=<app>
+make -C ../apps install APP=<app>
 ```
 
 Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>`; its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
@@ -158,13 +165,13 @@ Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `
 
 - `files`: single-panel Norton Commander-style read-only directory listing and directory navigation.
 - `images`: display an image and navigate to the previous/next image in the current directory.
-- The application selects components at configuration time; the shell is a frontend composition component, not a runtime plugin selector.
+- The application selects components at configuration time and composes them in its `main.jsx`; the shell is a layout component, not a runtime plugin selector.
 - Draft implementation choices: explicit filesystem root at launch; loopback server; relative paths; lexical image ordering, no wraparound, JPEG/PNG/GIF/WebP. No file modification or deletion. These are reference-app choices, not universal framework rules.
 - Treat filesystem paths as untrusted. Enforce root containment, including symlinks; do not expose arbitrary files. The draft is not hardened against hostile users or concurrent filesystem changes. Do not expose it publicly without addressing those limitations.
 
 ## 9. Current draft versus target architecture
 
-The shared test client currently implements GET only; POST/DELETE, empty 200 responses, generalized query decoding and error validation are architectural requirements or proposed extensions, not claims of completed support. The binary contract extension is provisional. There is no dependency lockfile yet. Optional source generation currently supports only the checked C++/Preact/single-panel composition and exactly one component; broader layout or component interaction rules require a concrete application need. See README for operational details. Verify build and tests before claiming success; report failures and limitations explicitly.
+The shared test client currently implements GET only; POST/DELETE, empty 200 responses, generalized query decoding and error validation are architectural requirements or proposed extensions, not claims of completed support. The binary contract extension is provisional. There is no dependency lockfile yet. Optional source generation currently supports only the C++/Preact stack; frontend composition is always handwritten in `main.jsx`. Broader layout or component interaction rules require a concrete application need. See README for operational details. Verify build and tests before claiming success; report failures and limitations explicitly.
 
 When evolving this repository, keep changes small, preserve component boundaries and the agreed HTTP conventions, and update contracts and independent tests together with API changes. Do not silently convert proposals in this document into permanent rules.
 
