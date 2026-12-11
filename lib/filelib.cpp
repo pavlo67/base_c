@@ -3,6 +3,7 @@
 #include <charconv>
 #include <chrono>
 #include <cctype>
+#include <cstdarg>
 #include <cstring>
 #include <cerrno>
 #include <ctime>
@@ -16,6 +17,21 @@
 namespace fs = std::filesystem;
 
 #include "filelib.h"
+
+void logPrintf(FILE* log, const char* format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    va_list logArguments;
+    va_copy(logArguments, arguments);
+    vprintf(format, arguments);
+    fflush(stdout);
+    if (log) {
+        vfprintf(log, format, logArguments);
+        fflush(log);
+    }
+    va_end(logArguments);
+    va_end(arguments);
+}
 
 bool isImagePath(const std::filesystem::path& path) {
     std::string extension = path.extension().string();

@@ -17,6 +17,8 @@ std::string extPartOfFile(const std::string& filepath);
 std::filesystem::path filePathWithSuffix(const std::filesystem::path& filepath, const std::string& suffix);
 std::filesystem::path filePathWithStemSuffix(const std::filesystem::path& filepath, const std::string& stemSuffix);
 
+void        logPrintf(FILE* log, const char* format, ...) __attribute__((format(printf, 2, 3))); // stdout + log (if not nullptr)
+
 bool        clearFile(const std::string& filepath);
 std::string newPath(const std::string& path);
 FILE*       newFile(const std::string& filepath); // new_path doesn't add a time-part to the path
