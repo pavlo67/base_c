@@ -50,4 +50,20 @@ std::string tail(std::string const& src, size_t const length) {
     return src.substr(src.size() - length);
 }
 
-
+std::string formatIntRuns(const std::vector<int>& values) {
+    std::string text;
+    for (size_t valueI = 0; valueI < values.size(); ++valueI) {
+        const size_t runFirst = valueI;
+        while (valueI + 1 < values.size() && values[valueI + 1] == values[valueI] + 1) {
+            ++valueI;
+        }
+        if (!text.empty()) {
+            text += ", ";
+        }
+        text += std::to_string(values[runFirst]);
+        if (valueI > runFirst) {
+            text += ".." + std::to_string(values[valueI]);
+        }
+    }
+    return text.empty() ? "-" : text;
+}

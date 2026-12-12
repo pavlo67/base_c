@@ -30,6 +30,9 @@ void                     trim(std::string& str);
 
 std::string stringMapToMultilineString(const std::map<std::string, std::string>& values);
 
+// ascending numbers as runs: "1..3, 5, 7..8"; "-" for none
+std::string formatIntRuns(const std::vector<int>& values);
+
 
 
 
