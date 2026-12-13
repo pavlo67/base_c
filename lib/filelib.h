@@ -2,6 +2,7 @@
 #ifndef __FILELIB_H
 #define __FILELIB_H
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -34,6 +35,7 @@ bool        removeFilesWithExtension(const std::filesystem::path& directory, con
             std::string& error);
 bool        removeFsPath(const std::filesystem::path& path, const std::string& reason);
 bool        moveFileReplacing(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath);
+bool        isFileOlderThan(const std::filesystem::path& path, std::chrono::seconds age, bool& older, std::string& error);
 bool        cleanupDirectory(const std::filesystem::path& dirPath);
 
 bool        createUniqueDirectory(const std::filesystem::path& parent, const std::string& prefix, std::filesystem::path& directory);

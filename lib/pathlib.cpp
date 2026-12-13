@@ -160,3 +160,20 @@ bool findAncestorDirectoryWithFile(const std::filesystem::path& start, const std
         current = current.parent_path();
     }
 }
+
+// the part of path after its last component equal to component; the whole relative path if there is no such component
+std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, const std::string& component) {
+    const std::filesystem::path normal = path.lexically_normal();
+    std::filesystem::path after = normal.relative_path();
+    std::filesystem::path current;
+    bool found = false;
+    for (const std::filesystem::path& part : normal.relative_path()) {
+        if (part == component) {
+            current.clear();
+            found = true;
+            continue;
+        }
+        current /= part;
+    }
+    return found ? current : after;
+}

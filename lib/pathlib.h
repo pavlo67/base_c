@@ -22,6 +22,7 @@ bool        isNameUsed(const std::string& name, const std::vector<std::filesyste
             const std::vector<std::filesystem::path>& secondPaths);
 std::string safePathPart(std::string s);
 bool        isPathInside(const std::filesystem::path& path, const std::filesystem::path& base);
+std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, const std::string& component);
 bool        findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
             std::filesystem::path& directory);
 

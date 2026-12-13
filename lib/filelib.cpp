@@ -515,6 +515,19 @@ bool moveFileReplacing(const std::filesystem::path& srcPath, const std::filesyst
     return true;
 }
 
+bool isFileOlderThan(const std::filesystem::path& path, std::chrono::seconds age, bool& older, std::string& error) {
+    older = false;
+    error.clear();
+    std::error_code filesystemError;
+    const std::filesystem::file_time_type modified = std::filesystem::last_write_time(path, filesystemError);
+    if (filesystemError) {
+        error = "cannot read modification time of " + path.string() + ": " + filesystemError.message();
+        return false;
+    }
+    older = std::filesystem::file_time_type::clock::now() - modified > age;
+    return true;
+}
+
 const std::string ON_COPY_FILE_REPLACING = "[copyFileReplacing()]";
 constexpr const char* ERROR_COLOR = "\033[31m";
 constexpr const char* COLOR_RESET = "\033[0m";
