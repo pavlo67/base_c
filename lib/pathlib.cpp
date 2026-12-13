@@ -133,6 +133,16 @@ std::string safePathPart(std::string s) {
     return s;
 }
 
+bool isPathInside(const std::filesystem::path& path, const std::filesystem::path& base) {
+    std::error_code error;
+    const std::filesystem::path absolutePath = std::filesystem::absolute(path, error).lexically_normal();
+    if (error) { return false; }
+    const std::filesystem::path absoluteBase = std::filesystem::absolute(base, error).lexically_normal();
+    if (error) { return false; }
+    const std::filesystem::path relative = absolutePath.lexically_relative(absoluteBase);
+    return !relative.empty() && *relative.begin() != "..";
+}
+
 bool findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
         std::filesystem::path& directory) {
     std::error_code error;

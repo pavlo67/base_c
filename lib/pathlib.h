@@ -21,6 +21,7 @@ std::string makeNumberedName(uint64_t number, const std::string& extension, unsi
 bool        isNameUsed(const std::string& name, const std::vector<std::filesystem::path>& firstPaths,
             const std::vector<std::filesystem::path>& secondPaths);
 std::string safePathPart(std::string s);
+bool        isPathInside(const std::filesystem::path& path, const std::filesystem::path& base);
 bool        findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
             std::filesystem::path& directory);
 
