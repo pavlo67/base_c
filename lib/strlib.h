@@ -33,6 +33,9 @@ std::string stringMapToMultilineString(const std::map<std::string, std::string>&
 // ascending numbers as runs: "1..3, 5, 7..8"; "-" for none
 std::string formatIntRuns(const std::vector<int>& values);
 
+// single-quoted POSIX shell argument
+std::string shellQuote(const std::string& text);
+
 
 
 

@@ -67,3 +67,15 @@ std::string formatIntRuns(const std::vector<int>& values) {
     }
     return text.empty() ? "-" : text;
 }
+
+std::string shellQuote(const std::string& text) {
+    std::string quoted = "'";
+    for (const char character : text) {
+        if (character == '\'') {
+            quoted += "'\\''";
+        } else {
+            quoted += character;
+        }
+    }
+    return quoted + "'";
+}

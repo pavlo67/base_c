@@ -132,3 +132,21 @@ std::string safePathPart(std::string s) {
     if (s.empty()) { return "file"; }
     return s;
 }
+
+bool findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
+        std::filesystem::path& directory) {
+    std::error_code error;
+    std::filesystem::path current = std::filesystem::absolute(start, error).lexically_normal();
+    if (error) { return false; }
+    if (current.filename().empty() && current.has_relative_path()) {
+        current = current.parent_path();
+    }
+    while (true) {
+        if (std::filesystem::is_regular_file(current / filename, error)) {
+            directory = current;
+            return true;
+        }
+        if (!current.has_relative_path()) { return false; }
+        current = current.parent_path();
+    }
+}
