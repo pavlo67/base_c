@@ -10,6 +10,10 @@
 #include <utility>
 #include <vector>
 
+// Returns filename in the current directory if it exists; otherwise the resolved $HOME/filename if it exists;
+// otherwise filename (loading then reports the missing configuration).
+std::string resolveConfigPath(const std::string& filename);
+
 bool replaceYamlSectionScalar(const std::string& text, const std::string& section, const std::string& key,
     const std::string& value, std::string& updated, std::string& error);
 bool updateYamlSectionScalarsFiles(const std::string& configPath, const std::string& examplePath,

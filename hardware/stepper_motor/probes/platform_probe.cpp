@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
         movements.push_back(angles);
     }
 
-    const Config config(CONFIG_FILENAME);
+    const Config config(resolveConfigPath(CONFIG_FILENAME));
     std::array<StepperMotorRunConfig, 2> configs{};
     ComponentStateMove section("pan", "tilt");
     if (!section.load(config)) { return EXIT_FAILURE; }

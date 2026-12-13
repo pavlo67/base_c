@@ -20,6 +20,7 @@ CMakeFiles/
 node_modules/
 dist/
 _generated/
+_tmp/
 
 # Log files, reports, archives, backups
 _log/

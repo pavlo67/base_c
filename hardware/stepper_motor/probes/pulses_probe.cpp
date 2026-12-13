@@ -41,10 +41,11 @@ int main(int argc, char** argv) {
         movements.push_back(pulses);
     }
 
-    printf("[PUL] Load pan hardware from %s\n", CONFIG_FILENAME);
+    const std::string cfgPath = resolveConfigPath(CONFIG_FILENAME);
+    printf("[PUL] Load pan hardware from %s\n", cfgPath.c_str());
     std::array<StepperMotorRunConfig, 2> motors;
     ComponentStateMove section("pan", "tilt");
-    if (!section.load(Config(CONFIG_FILENAME))) { return EXIT_FAILURE; }
+    if (!section.load(Config(cfgPath))) { return EXIT_FAILURE; }
     section.getMotors(motors);
     const auto& pan = motors[0];
     printf("[PUL] pan pins (BCM): PUL/STEP=%d DIR=%d ENA=%d\n",

@@ -3,6 +3,7 @@
 #include "lib/filelib.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <limits>
@@ -303,6 +304,21 @@ bool updateYamlSectionScalarsFiles(const std::string& configPath, const std::str
         return false;
     }
     return true;
+}
+
+std::string resolveConfigPath(const std::string& filename) {
+    std::error_code error;
+    if (std::filesystem::exists(filename, error)) { return filename; }
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || *home == '\0') { return filename; }
+    const std::filesystem::path homePath = std::filesystem::path(home) / filename;
+    if (!std::filesystem::exists(homePath, error)) { return filename; }
+    const std::filesystem::path resolved = std::filesystem::canonical(homePath, error);
+    if (error) {
+        printf("[resolveConfigPath()] ERROR: cannot resolve %s: %s\n", homePath.c_str(), error.message().c_str());
+        return filename;
+    }
+    return resolved.string();
 }
 
 Config::Config(const std::string& filePath) {
