@@ -30,5 +30,32 @@ inline double quantileOfSorted(const std::vector<double>& sorted, double q) {
     return sorted[std::min(index, sorted.size() - 1)];
 }
 
+// Theil-Sen estimator: the median of the slopes between all point pairs with different x, robust to outliers;
+// false without such pairs
+inline bool theilSenSlope(const std::vector<double>& xs, const std::vector<double>& ys, double& slope) {
+    slope = 0.0;
+    if (xs.size() != ys.size()) {
+        return false;
+    }
+    std::vector<double> slopes;
+    slopes.reserve(xs.size() * (xs.size() - (xs.empty() ? 0 : 1)) / 2);
+    for (size_t i = 0; i < xs.size(); ++i) {
+        for (size_t j = i + 1; j < xs.size(); ++j) {
+            if (xs[j] != xs[i]) {
+                slopes.push_back((ys[j] - ys[i]) / (xs[j] - xs[i]));
+            }
+        }
+    }
+    if (slopes.empty()) {
+        return false;
+    }
+    const size_t middle = slopes.size() / 2;
+    std::nth_element(slopes.begin(), slopes.begin() + long(middle), slopes.end());
+    slope = slopes[middle];
+    if (slopes.size() % 2 == 0) {
+        slope = (slope + *std::max_element(slopes.begin(), slopes.begin() + long(middle))) / 2.0;
+    }
+    return true;
+}
 
 #endif //MATHLIB_H
