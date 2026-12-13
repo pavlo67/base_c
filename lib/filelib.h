@@ -25,6 +25,15 @@ bool        writeFile(const std::string& filepath, const char* modes, const char
 bool        writeFileWithTimestampBackup(const std::filesystem::path& filepath, const std::string& content,
             std::filesystem::path& backupPath, std::string& error);
 bool        renamePath(const std::string& oldPath, const std::string& newPath);
+// moves filepath (if it exists) to a unique <filepath>.<ns>.bak, then renames newFilepath to filepath
+bool        replaceFileKeepingBackup(const std::filesystem::path& filepath, const std::filesystem::path& newFilepath,
+            std::filesystem::path& backupPath);
+// moves filepath to a unique <filepath>.<ns>.undone, then renames the latest <filepath>.<ns>[.<n>].bak to filepath
+bool        restoreLatestBackup(const std::filesystem::path& filepath, std::filesystem::path& backupPath,
+            std::filesystem::path& undonePath);
+bool        findLatestBackup(const std::filesystem::path& filepath, std::filesystem::path& backupPath);
+bool        uniqueTimestampedPath(const std::filesystem::path& filepath, const std::string& extension,
+            std::filesystem::path& uniquePath);
 
 bool        ensureDirectory(const std::filesystem::path& path, const std::string& label, bool createIfMissing = true);
 bool        ensureNotRegularFile(const std::filesystem::path& path, const std::string& label);

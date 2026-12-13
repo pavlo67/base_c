@@ -10,6 +10,9 @@ inline constexpr const char* LOG_DIRECTORY = "_log";
 inline constexpr const char* LOG_REMOTE_DIRECTORY = "_log_remote";
 inline constexpr const char* TMP_DIRECTORY = "_tmp";
 inline constexpr const char* REFERENCES_FILE_SUFFIX = ".references.jlist";
+inline constexpr const char* BACKUP_FILE_EXTENSION = ".bak";
+inline constexpr const char* UNDONE_FILE_EXTENSION = ".undone";
+inline constexpr const char* NEW_FILE_EXTENSION = ".new";
 inline constexpr const char* OFF_DIRECTORY_PREFIX = "off_";
 
 // #define POINTS_LOG     false

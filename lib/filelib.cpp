@@ -11,6 +11,7 @@
 namespace fs = std::filesystem;
 
 #include "filelib.h"
+#include "defines_base.h"
 
 bool collectFiles(const std::filesystem::path& directory, std::vector<std::filesystem::path>& files) {
     constexpr const char* context = "[collectFiles()]";
@@ -206,7 +207,7 @@ bool writeFileWithTimestampBackup(const std::filesystem::path& filepath, const s
     const auto timestamp = std::chrono::system_clock::now().time_since_epoch().count();
     for (unsigned attempt = 0; attempt < 100; ++attempt) {
         const std::string suffix = "." + std::to_string(timestamp) +
-            (attempt == 0 ? "" : "." + std::to_string(attempt)) + ".bak";
+            (attempt == 0 ? "" : "." + std::to_string(attempt)) + BACKUP_FILE_EXTENSION;
         const auto candidate = std::filesystem::path(filepath.string() + suffix);
         fsError.clear();
         if (std::filesystem::copy_file(filepath, candidate, std::filesystem::copy_options::none, fsError)) {
@@ -609,5 +610,154 @@ bool createUniqueDirectory(const std::filesystem::path& parent, const std::strin
         }
     }
     printf("%s ERROR: cannot reserve a unique directory\n", ON_CREATE_UNIQUE_DIRECTORY);
+    return false;
+}
+
+bool replaceFileKeepingBackup(const std::filesystem::path& filepath, const std::filesystem::path& newFilepath,
+        std::filesystem::path& backupPath) {
+    constexpr const char* ON_REPLACE = "[replaceFileKeepingBackup()]";
+    backupPath.clear();
+    std::error_code error;
+    const bool exists = fs::exists(filepath, error);
+    if (error) {
+        printf("%s ERROR: cannot inspect %s: %s\n", ON_REPLACE, filepath.c_str(), error.message().c_str());
+        return false;
+    }
+    if (exists) {
+        if (!uniqueTimestampedPath(filepath, BACKUP_FILE_EXTENSION, backupPath)) {
+            return false;
+        }
+        fs::rename(filepath, backupPath, error);
+        if (error) {
+            printf("%s ERROR: cannot move %s to %s: %s\n", ON_REPLACE, filepath.c_str(), backupPath.c_str(),
+                error.message().c_str());
+            backupPath.clear();
+            return false;
+        }
+    }
+    fs::rename(newFilepath, filepath, error);
+    if (error) {
+        printf("%s ERROR: cannot move %s to %s: %s\n", ON_REPLACE, newFilepath.c_str(), filepath.c_str(),
+            error.message().c_str());
+        if (!backupPath.empty()) {
+            std::error_code restoreError;
+            fs::rename(backupPath, filepath, restoreError);
+            if (restoreError) {
+                printf("%s ERROR: cannot restore %s from %s: %s\n", ON_REPLACE, filepath.c_str(), backupPath.c_str(),
+                    restoreError.message().c_str());
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+bool restoreLatestBackup(const std::filesystem::path& filepath, std::filesystem::path& backupPath,
+        std::filesystem::path& undonePath) {
+    constexpr const char* ON_RESTORE = "[restoreLatestBackup()]";
+    undonePath.clear();
+    if (!findLatestBackup(filepath, backupPath)) {
+        return false;
+    }
+    if (backupPath.empty()) {
+        printf("%s ERROR: no backups of %s\n", ON_RESTORE, filepath.c_str());
+        return false;
+    }
+    std::error_code error;
+    const bool exists = fs::exists(filepath, error);
+    if (error) {
+        printf("%s ERROR: cannot inspect %s: %s\n", ON_RESTORE, filepath.c_str(), error.message().c_str());
+        return false;
+    }
+    if (exists) {
+        if (!uniqueTimestampedPath(filepath, UNDONE_FILE_EXTENSION, undonePath)) {
+            return false;
+        }
+        fs::rename(filepath, undonePath, error);
+        if (error) {
+            printf("%s ERROR: cannot move %s to %s: %s\n", ON_RESTORE, filepath.c_str(), undonePath.c_str(),
+                error.message().c_str());
+            undonePath.clear();
+            return false;
+        }
+    }
+    fs::rename(backupPath, filepath, error);
+    if (error) {
+        printf("%s ERROR: cannot move %s to %s: %s\n", ON_RESTORE, backupPath.c_str(), filepath.c_str(),
+            error.message().c_str());
+        if (!undonePath.empty()) {
+            std::error_code restoreError;
+            fs::rename(undonePath, filepath, restoreError);
+            if (restoreError) {
+                printf("%s ERROR: cannot restore %s from %s: %s\n", ON_RESTORE, filepath.c_str(), undonePath.c_str(),
+                    restoreError.message().c_str());
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+bool findLatestBackup(const std::filesystem::path& filepath, std::filesystem::path& backupPath) {
+    constexpr const char* ON_FIND = "[findLatestBackup()]";
+    backupPath.clear();
+    const fs::path directory = filepath.has_parent_path() ? filepath.parent_path() : fs::path(".");
+    const std::string prefix = filepath.filename().string() + ".";
+    const std::string extension = BACKUP_FILE_EXTENSION;
+    uint64_t timestampBest = 0;
+    uint64_t attemptBest = 0;
+    std::error_code error;
+    for (const fs::directory_entry& entry : fs::directory_iterator(directory, error)) {
+        const std::string name = entry.path().filename().string();
+        if (name.size() <= prefix.size() + extension.size() || name.rfind(prefix, 0) != 0
+        || name.compare(name.size() - extension.size(), extension.size(), extension) != 0) {
+            continue;
+        }
+        const std::string stamp = name.substr(prefix.size(), name.size() - prefix.size() - extension.size());
+        uint64_t timestamp = 0;
+        uint64_t attempt = 0;
+        const char* const end = stamp.data() + stamp.size();
+        auto parsed = std::from_chars(stamp.data(), end, timestamp);
+        if (parsed.ec != std::errc{}) {
+            continue;
+        }
+        if (parsed.ptr != end) {
+            if (*parsed.ptr != '.') {
+                continue;
+            }
+            parsed = std::from_chars(parsed.ptr + 1, end, attempt);
+            if (parsed.ec != std::errc{} || parsed.ptr != end) {
+                continue;
+            }
+        }
+        if (backupPath.empty() || timestamp > timestampBest || (timestamp == timestampBest && attempt > attemptBest)) {
+            backupPath = entry.path();
+            timestampBest = timestamp;
+            attemptBest = attempt;
+        }
+    }
+    if (error) {
+        printf("%s ERROR: cannot enumerate %s: %s\n", ON_FIND, directory.c_str(), error.message().c_str());
+        backupPath.clear();
+        return false;
+    }
+    return true;
+}
+
+bool uniqueTimestampedPath(const std::filesystem::path& filepath, const std::string& extension,
+        std::filesystem::path& uniquePath) {
+    constexpr unsigned ATTEMPTS_MAX = 100;
+    const auto timestamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::error_code error;
+    for (unsigned attempt = 0; attempt < ATTEMPTS_MAX; ++attempt) {
+        uniquePath = filepath.string() + "." + std::to_string(timestamp) +
+            (attempt == 0 ? "" : "." + std::to_string(attempt)) + extension;
+        if (!fs::exists(uniquePath, error) && !error) {
+            return true;
+        }
+    }
+    printf("[uniqueTimestampedPath()] ERROR: cannot allocate a unique %s name for %s\n", extension.c_str(),
+        filepath.c_str());
+    uniquePath.clear();
     return false;
 }
