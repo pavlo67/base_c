@@ -1,0 +1,25 @@
+#ifndef __PATHLIB_H
+#define __PATHLIB_H
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+std::string nameOfFile(const std::string& filepath);
+std::string baseOfFile(const std::string& filepath);
+std::string pathOfFile(const std::string& filepath);
+std::string extOfFile(const std::string& filepath);
+std::string extPartOfFile(const std::string& filepath);
+std::filesystem::path filePathWithSuffix(const std::filesystem::path& filepath, const std::string& suffix);
+std::filesystem::path filePathWithStemSuffix(const std::filesystem::path& filepath, const std::string& stemSuffix);
+
+bool        isImagePath(const std::filesystem::path& path);
+bool        parseImageNumber(const std::filesystem::path& path, uint64_t& number);
+bool        parsePathNumberPrefix(const std::filesystem::path& path, uint64_t& number, unsigned& width);
+std::string makeNumberedName(uint64_t number, const std::string& extension, unsigned width);
+bool        isNameUsed(const std::string& name, const std::vector<std::filesystem::path>& firstPaths,
+            const std::vector<std::filesystem::path>& secondPaths);
+std::string safePathPart(std::string s);
+
+#endif // __PATHLIB_H

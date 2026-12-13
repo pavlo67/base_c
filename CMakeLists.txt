@@ -122,6 +122,8 @@ if(NOT TARGET num)
     add_executable(num
             apps/_old/num.cpp
             lib/filelib.cpp
+            lib/loglib.cpp
+            lib/pathlib.cpp
             lib/parselib.cpp
     )
 endif()

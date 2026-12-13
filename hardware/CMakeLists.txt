@@ -62,6 +62,8 @@ add_library(stepper_platform
     gpio/component_state_gpio.cpp
     ../lib/config/config.cpp
     ../lib/filelib.cpp
+    ../lib/loglib.cpp
+    ../lib/pathlib.cpp
     ../lib/strlib.cpp
 )
 target_link_libraries(stepper_platform PUBLIC stepper_motor yaml-cpp::yaml-cpp)

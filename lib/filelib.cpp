@@ -2,173 +2,15 @@
 #include <array>
 #include <charconv>
 #include <chrono>
-#include <cctype>
-#include <cstdarg>
 #include <cstring>
 #include <cerrno>
-#include <ctime>
 #include <fstream>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
 #include <dirent.h>
 #include <filesystem>
 
 namespace fs = std::filesystem;
 
 #include "filelib.h"
-
-void logPrintf(FILE* log, const char* format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    va_list logArguments;
-    va_copy(logArguments, arguments);
-    vprintf(format, arguments);
-    fflush(stdout);
-    if (log) {
-        vfprintf(log, format, logArguments);
-        fflush(log);
-    }
-    va_end(logArguments);
-    va_end(arguments);
-}
-
-bool isImagePath(const std::filesystem::path& path) {
-    std::string extension = path.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
-    return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" ||
-        extension == ".tif" || extension == ".tiff";
-}
-
-bool parseImageNumber(const std::filesystem::path& path, uint64_t& number) {
-    const std::string stem = path.stem().string();
-    if (stem.empty() || !std::all_of(stem.begin(), stem.end(), [](unsigned char character) { return std::isdigit(character); })) {
-        return false;
-    }
-    const auto result = std::from_chars(stem.data(), stem.data() + stem.size(), number);
-    return result.ec == std::errc{} && result.ptr == stem.data() + stem.size();
-}
-
-bool parsePathNumberPrefix(const std::filesystem::path& path, uint64_t& number, unsigned& width) {
-    const std::string stem = path.stem().string();
-    size_t digitsEnd = 0;
-    while (digitsEnd < stem.size() && std::isdigit(static_cast<unsigned char>(stem[digitsEnd]))) {
-        ++digitsEnd;
-    }
-    if (digitsEnd == 0) {
-        return false;
-    }
-    const auto result = std::from_chars(stem.data(), stem.data() + digitsEnd, number);
-    if (result.ec != std::errc{} || result.ptr != stem.data() + digitsEnd) {
-        return false;
-    }
-    width = static_cast<unsigned>(digitsEnd);
-    return true;
-}
-
-std::string makeTimestamp() {
-    const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
-    return std::to_string(timestamp);
-}
-
-std::string makeDateTimestamp() {
-    const auto now = std::chrono::system_clock::now();
-    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
-    const std::time_t time = std::chrono::system_clock::to_time_t(now);
-    const std::tm* localTime = std::localtime(&time);
-    if (!localTime) {
-        return makeTimestamp();
-    }
-    std::ostringstream stream;
-    stream << std::put_time(localTime, "%Y_%m_%d_%H_%M_%S") << "_" << std::setw(3) << std::setfill('0')
-        << milliseconds.count();
-    return stream.str();
-}
-
-std::string makeNumberedName(uint64_t number, const std::string& extension, unsigned width) {
-    std::ostringstream stream;
-    stream << std::setw(static_cast<int>(width)) << std::setfill('0') << number << extension;
-    return stream.str();
-}
-
-bool isNameUsed(const std::string& name, const std::vector<std::filesystem::path>& firstPaths,
-                const std::vector<std::filesystem::path>& secondPaths) {
-    const auto contains = [&name](const std::vector<std::filesystem::path>& paths) {
-        return std::any_of(paths.begin(), paths.end(), [&name](const std::filesystem::path& path) {
-            return path.filename().string() == name;
-        });
-    };
-    return contains(firstPaths) || contains(secondPaths);
-}
-
-std::string nameOfFile(const std::string& filepath) {
-
-    // TODO!!! backslash delimiter in windows
-
-    int pos = filepath.find_last_of("/");
-    if (pos >= 0) {
-        return filepath.substr(pos + 1);
-    }
-
-    return filepath;
-}
-
-std::string baseOfFile(const std::string& filepath) {
-    std::string filename = nameOfFile(filepath);
-
-    int pos = filename.find_last_of(".");
-    if (pos >= 0) {
-        return filename.substr(0, pos);
-    }
-
-    return filename;
-}
-
-std::string extOfFile(const std::string& filepath) {
-    std::string filename = nameOfFile(filepath);
-
-    auto pos = filename.find_last_of('.');
-    if (pos != std::string::npos) {
-        return filename.substr(pos + 1);
-    }
-
-    return "";
-}
-
-std::string extPartOfFile(const std::string& filepath) {
-    std::string filename = nameOfFile(filepath);
-
-    auto pos = filename.find_last_of('.');
-    if (pos != std::string::npos) {
-        return filename.substr(pos);
-    }
-
-    return "";
-}
-
-
-std::string pathOfFile(const std::string& filepath) {
-
-    // TODO!!! backslash delimiter in windows
-
-    int pos = filepath.find_last_of("/");
-    if (pos >= 0) {
-        return filepath.substr(0, pos + 1);
-    }
-
-    return "";
-}
-
-std::filesystem::path filePathWithSuffix(const std::filesystem::path& filepath, const std::string& suffix) {
-    return filepath.parent_path() / (filepath.stem().string() + "." + suffix);
-}
-
-std::filesystem::path filePathWithStemSuffix(const std::filesystem::path& filepath, const std::string& stemSuffix) {
-    return filepath.parent_path() / (filepath.stem().string() + stemSuffix + filepath.extension().string());
-}
 
 bool collectFiles(const std::filesystem::path& directory, std::vector<std::filesystem::path>& files) {
     constexpr const char* context = "[collectFiles()]";
@@ -281,9 +123,9 @@ bool createNextNumberedDirectory(const std::filesystem::path& parent, unsigned w
         }
     }
     for (unsigned candidate = maximum + 1; candidate != 0; ++candidate) {
-        std::ostringstream name;
-        name << std::setw(static_cast<int>(width)) << std::setfill('0') << candidate;
-        const std::filesystem::path candidatePath = parent / name.str();
+        char name[32];
+        snprintf(name, sizeof(name), "%0*u", static_cast<int>(width), candidate);
+        const std::filesystem::path candidatePath = parent / name;
         error.clear();
         if (std::filesystem::create_directory(candidatePath, error)) {
             number = candidate;
@@ -528,26 +370,27 @@ bool ensureDirectory(const std::filesystem::path& path, const std::string& label
 
     if (!fs::exists(path, ec)) {
         if (ec) {
-            std::cout << ON_ENSURE_DIRECTORY << " ERROR: failed to check " << label << ": " << path << ": " << ec.message() << "\n";
+            printf("%s ERROR: failed to check %s: %s: %s\n", ON_ENSURE_DIRECTORY.c_str(), label.c_str(), path.c_str(),
+                ec.message().c_str());
             return false;
         }
 
         if (!createIfMissing) {
-            std::cout << ON_ENSURE_DIRECTORY << " ERROR: " << label << " does not exist: " << path << "\n";
+            printf("%s ERROR: %s does not exist: %s\n", ON_ENSURE_DIRECTORY.c_str(), label.c_str(), path.c_str());
             return false;
         }
 
         fs::create_directories(path, ec);
         if (ec) {
-            std::cout << ON_ENSURE_DIRECTORY << " ERROR: failed to create " << label << ": " << path << ": " << ec.message() << "\n";
+            printf("%s ERROR: failed to create %s: %s: %s\n", ON_ENSURE_DIRECTORY.c_str(), label.c_str(), path.c_str(),
+                ec.message().c_str());
             return false;
         }
     }
 
     if (!fs::is_directory(path, ec) || ec) {
-        std::cout << ON_ENSURE_DIRECTORY << " ERROR: " << label << " is not a directory: " << path;
-        if (ec) { std::cout << ": " << ec.message(); }
-        std::cout << "\n";
+        printf("%s ERROR: %s is not a directory: %s%s%s\n", ON_ENSURE_DIRECTORY.c_str(), label.c_str(), path.c_str(),
+            ec ? ": " : "", ec ? ec.message().c_str() : "");
         return false;
     }
 
@@ -559,26 +402,16 @@ const std::string ON_ENSURE_NOT_REGULAR_FILE = "[ensureNotRegularFile()]";
 bool ensureNotRegularFile(const std::filesystem::path& path, const std::string& label) {
     std::error_code ec;
     if (fs::exists(path, ec) && fs::is_regular_file(path, ec)) {
-        std::cout << ON_ENSURE_NOT_REGULAR_FILE << " ERROR: " << label << " must be a directory, but regular file exists: " << path << "\n";
+        printf("%s ERROR: %s must be a directory, but regular file exists: %s\n", ON_ENSURE_NOT_REGULAR_FILE.c_str(),
+            label.c_str(), path.c_str());
         return false;
     }
     if (ec) {
-        std::cout << ON_ENSURE_NOT_REGULAR_FILE << " ERROR: failed to inspect " << label << ": " << path << ": " << ec.message() << "\n";
+        printf("%s ERROR: failed to inspect %s: %s: %s\n", ON_ENSURE_NOT_REGULAR_FILE.c_str(), label.c_str(), path.c_str(),
+            ec.message().c_str());
         return false;
     }
     return true;
-}
-
-std::string safePathPart(std::string s) {
-    for (char& c : s) {
-        const bool ok = (c >= 'a' && c <= 'z') ||
-                        (c >= 'A' && c <= 'Z') ||
-                        (c >= '0' && c <= '9') ||
-                        c == '.' || c == '_' || c == '-';
-        if (!ok) c = '_';
-    }
-    if (s.empty()) return "file";
-    return s;
 }
 
 const std::string ON_SAME_FILE_SIZE = "[sameFileSize()]";
@@ -591,11 +424,11 @@ bool sameFileSize(const std::filesystem::path& a, const std::filesystem::path& b
     const auto sizeB = fs::file_size(b, ecB);
 
     if (ecA) {
-        std::cout << ON_SAME_FILE_SIZE << " ERROR: failed to read file size: " << a << ": " << ecA.message() << "\n";
+        printf("%s ERROR: failed to read file size: %s: %s\n", ON_SAME_FILE_SIZE.c_str(), a.c_str(), ecA.message().c_str());
         return false;
     }
     if (ecB) {
-        std::cout << ON_SAME_FILE_SIZE << " ERROR: failed to read file size: " << b << ": " << ecB.message() << "\n";
+        printf("%s ERROR: failed to read file size: %s: %s\n", ON_SAME_FILE_SIZE.c_str(), b.c_str(), ecB.message().c_str());
         return false;
     }
 
@@ -608,9 +441,8 @@ const std::string ON_REMOVE_FS_PATH = "[removeFsPath()]";
 bool removeFsPath(const std::filesystem::path& path, const std::string& reason) {
     std::error_code ec;
     if (!fs::remove(path, ec) || ec) {
-        std::cout << ON_REMOVE_FS_PATH << " ERROR: failed to remove " << reason << ": " << path;
-        if (ec) { std::cout << ": " << ec.message(); }
-        std::cout << "\n";
+        printf("%s ERROR: failed to remove %s: %s%s%s\n", ON_REMOVE_FS_PATH.c_str(), reason.c_str(), path.c_str(),
+            ec ? ": " : "", ec ? ec.message().c_str() : "");
         return false;
     }
     return true;
@@ -661,23 +493,22 @@ bool moveFileReplacing(const std::filesystem::path& srcPath, const std::filesyst
     std::error_code ec;
 
     fs::rename(srcPath, dstPath, ec);
-    if (!ec) return true;
+    if (!ec) { return true; }
 
     const std::string renameError = ec.message();
     ec.clear();
 
     fs::copy_file(srcPath, dstPath, fs::copy_options::overwrite_existing, ec);
     if (ec) {
-        std::cout << ON_MOVE_FILE_REPLACING << " ERROR: failed to move generated file: " << srcPath << " -> " << dstPath
-                  << "; rename: " << renameError
-                  << "; copy: " << ec.message() << "\n";
+        printf("%s ERROR: failed to move generated file: %s -> %s; rename: %s; copy: %s\n", ON_MOVE_FILE_REPLACING.c_str(),
+            srcPath.c_str(), dstPath.c_str(), renameError.c_str(), ec.message().c_str());
         return false;
     }
 
     fs::remove(srcPath, ec);
     if (ec) {
-        std::cout << ON_MOVE_FILE_REPLACING << " ERROR: failed to remove source after copy: " << srcPath
-                  << ": " << ec.message() << "\n";
+        printf("%s ERROR: failed to remove source after copy: %s: %s\n", ON_MOVE_FILE_REPLACING.c_str(), srcPath.c_str(),
+            ec.message().c_str());
         return false;
     }
 
@@ -736,8 +567,8 @@ bool cleanupDirectory(const std::filesystem::path& dirPath) {
     std::error_code ec;
     fs::remove_all(dirPath, ec);
     if (ec) {
-        std::cout << ON_CLEANUP_DIRECTORY << " ERROR: failed to remove directory: " << dirPath
-                  << ": " << ec.message() << "\n";
+        printf("%s ERROR: failed to remove directory: %s: %s\n", ON_CLEANUP_DIRECTORY.c_str(), dirPath.c_str(),
+            ec.message().c_str());
         return false;
     }
     return true;

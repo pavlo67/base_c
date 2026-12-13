@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "lib/filelib.h"
+#include "lib/pathlib.h"
 #include "lib/parselib.h"
 
 namespace fs = std::filesystem;
