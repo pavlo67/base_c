@@ -91,9 +91,6 @@ static std::string odsContentXml(const ods_table_t& table) {
     }
     xml += "</table:table-row>\n";
     for (size_t rowN = 0; rowN < table.rows.size(); ++rowN) {
-        if (rowN % PROCESS_INFO_STEP == 0) {
-            printf("#%zu/%zu at writing ods rows\n", rowN + 1, table.rows.size());
-        }
         xml += "<table:table-row>";
         for (size_t columnN = 0; columnN < columnsCnt; ++columnN) {
             xml += columnN < table.rows[rowN].size() ? odsCellXml(table.rows[rowN][columnN]) : "<table:table-cell/>";
