@@ -60,8 +60,6 @@ FILE* newFile(const std::string& filepath) {
     FILE* fLogPtr = fopen(filepathC, "w");
     if (!fLogPtr) {
         printf("%s ERROR: error opening %s (errno = %d / %s)\n", ON_NEW_FILE.c_str(), filepathC, errno, std::strerror(errno));
-    } else {
-        printf("newFile() -->  %s\n", filepathC);
     }
 
     return fLogPtr;
