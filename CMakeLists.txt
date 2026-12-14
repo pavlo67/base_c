@@ -102,28 +102,3 @@ include_directories(./)
 add_subdirectory(hardware/)
 add_subdirectory(lib/)
 add_subdirectory(os/)
-
-
-# hello ----------------------------------------------------------------
-
-# The top-level project defines its own `hello` target. Keep this small
-# standalone executable only when `base` is opened as the root project.
-if(NOT TARGET hello)
-    add_executable(hello
-            apps/_old/hello.cpp
-    )
-    set_target_properties(hello PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_probe>")
-    target_link_libraries(hello PRIVATE Threads::Threads)
-endif()
-
-# num ------------------------------------------------------------------
-
-if(NOT TARGET num)
-    add_executable(num
-            apps/_old/num.cpp
-            lib/filelib.cpp
-            lib/loglib.cpp
-            lib/pathlib.cpp
-            lib/parselib.cpp
-    )
-endif()
