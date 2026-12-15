@@ -30,6 +30,16 @@ inline double quantileOfSorted(const std::vector<double>& sorted, double q) {
     return sorted[std::min(index, sorted.size() - 1)];
 }
 
+// q-quantile (0..1, nearest rank) of unordered values, they are reordered; 0 for none
+inline float quantileOfUnsortedFloats(std::vector<float>& values, float q) {
+    if (values.empty()) {
+        return 0.0F;
+    }
+    const auto index = std::min(static_cast<size_t>(std::lround(q * float(values.size() - 1))), values.size() - 1);
+    std::nth_element(values.begin(), values.begin() + long(index), values.end());
+    return values[index];
+}
+
 // Theil-Sen estimator: the median of the slopes between all point pairs with different x, robust to outliers;
 // false without such pairs
 inline bool theilSenSlope(const std::vector<double>& xs, const std::vector<double>& ys, double& slope) {
