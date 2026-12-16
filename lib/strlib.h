@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <vector>
 #include <string>
@@ -35,6 +36,8 @@ std::string formatIntRuns(const std::vector<int>& values);
 
 // single-quoted POSIX shell argument
 std::string shellQuote(const std::string& text);
+// "<part> (<percent of whole>%)", 0% for whole == 0
+std::string formatCountPercent(uint64_t part, uint64_t whole);
 
 
 

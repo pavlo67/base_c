@@ -14,7 +14,7 @@ std::string extPartOfFile(const std::string& filepath);
 std::filesystem::path filePathWithSuffix(const std::filesystem::path& filepath, const std::string& suffix);
 std::filesystem::path filePathWithStemSuffix(const std::filesystem::path& filepath, const std::string& stemSuffix);
 
-bool        isImagePath(const std::filesystem::path& path);
+bool        isImagePath(const std::filesystem::path& path);  // IMAGE_FILE_EXTENSIONS, case-insensitive
 bool        parseImageNumber(const std::filesystem::path& path, uint64_t& number);
 bool        parsePathNumberPrefix(const std::filesystem::path& path, uint64_t& number, unsigned& width);
 std::string makeNumberedName(uint64_t number, const std::string& extension, unsigned width);

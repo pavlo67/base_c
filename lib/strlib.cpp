@@ -79,3 +79,10 @@ std::string shellQuote(const std::string& text) {
     }
     return quoted + "'";
 }
+
+std::string formatCountPercent(uint64_t part, uint64_t whole) {
+    char text[64];
+    snprintf(text, sizeof(text), "%llu (%.0f%%)", static_cast<unsigned long long>(part),
+        whole > 0 ? 100.0 * double(part) / double(whole) : 0.0);
+    return text;
+}

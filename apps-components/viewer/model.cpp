@@ -9,6 +9,8 @@
 #include <lz4.h>
 #include <opencv2/imgcodecs.hpp>
 
+#include "defines_base.h"
+
 static std::string mime(const fs::path& path);
 static Json::Value list_viewer_files(const fs::path& root, const std::string& input, const std::string& mimePrefix);
 static void send_viewer_content(const fs::path& root, const std::string& input, httplib::Response& response);
@@ -40,7 +42,7 @@ static std::string mime(const fs::path& path) {
     if (extension == ".png") { return "image/png"; }
     if (extension == ".gif") { return "image/gif"; }
     if (extension == ".webp") { return "image/webp"; }
-    if (extension == ".plz4") { return "image/png"; }
+    if (extension == PLZ4_FILE_EXTENSION) { return "image/png"; }
     if (extension == ".json") { return "application/json"; }
     if (extension == ".txt" || extension == ".jlist" || extension == ".yaml" || extension == ".yml" || extension == ".csv" || extension == ".xls") { return "text/plain"; }
     if (extension == ".pdf") { return "application/pdf"; }
@@ -73,7 +75,7 @@ static void send_viewer_content(const fs::path& root, const std::string& input, 
     auto path = safe_path(root, input);
     auto type = mime(path);
     if (!fs::is_regular_file(path)) { throw std::runtime_error("Not file"); }
-    if (path.extension() == ".plz4") {
+    if (path.extension() == PLZ4_FILE_EXTENSION) {
         std::vector<unsigned char> encoded;
         if (!decode_plz4(path, encoded)) { throw std::runtime_error("Cannot decode .plz4 file"); }
         response.status = 200;

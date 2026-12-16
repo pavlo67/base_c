@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "pathlib.h"
+#include "defines_base.h"
 
 std::string nameOfFile(const std::string& filepath) {
 
@@ -75,8 +76,7 @@ bool isImagePath(const std::filesystem::path& path) {
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) {
         return static_cast<char>(std::tolower(character));
     });
-    return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" ||
-        extension == ".tif" || extension == ".tiff";
+    return std::find(IMAGE_FILE_EXTENSIONS.begin(), IMAGE_FILE_EXTENSIONS.end(), extension) != IMAGE_FILE_EXTENSIONS.end();
 }
 
 bool parseImageNumber(const std::filesystem::path& path, uint64_t& number) {
