@@ -21,6 +21,7 @@ node_modules/
 dist/
 _generated/
 _tmp/
+scenes_txt/
 
 # Log files, reports, archives, backups
 _log/
