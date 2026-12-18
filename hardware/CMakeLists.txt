@@ -87,3 +87,30 @@ set_target_properties(pwm_sysfs_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${
 target_compile_definitions(pwm_sysfs_test PRIVATE GPIO_SYSFS_TEST=1)
 target_link_libraries(pwm_sysfs_test PRIVATE GTest::gtest_main Threads::Threads)
 add_test(NAME pwm_sysfs_test COMMAND pwm_sysfs_test)
+
+# read_writer library and test -----------------------
+
+add_library(hardware_read_writer
+        read_writer/read_writer.cpp
+        read_writer/read_writer_serial.cpp
+        read_writer/read_writer_tcp.cpp
+)
+target_include_directories(hardware_read_writer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_executable(read_writer_test read_writer/read_writer_test.cpp)
+set_target_properties(read_writer_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_test>")
+target_link_libraries(read_writer_test PRIVATE hardware_read_writer GTest::gtest_main)
+add_test(NAME read_writer_test COMMAND read_writer_test)
+
+# msp library and test -------------------------------
+
+add_library(hardware_msp
+        msp/msp.cpp
+        msp/msp_betaflight.cpp
+)
+target_link_libraries(hardware_msp PUBLIC hardware_read_writer)
+
+add_executable(msp_test msp/msp_test.cpp)
+set_target_properties(msp_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_test>")
+target_link_libraries(msp_test PRIVATE hardware_msp GTest::gtest_main)
+add_test(NAME msp_test COMMAND msp_test)

@@ -23,6 +23,9 @@ _generated/
 _tmp/
 scenes_txt/
 
+# Betaflight SITL working files (eeprom.bin etc.)
+_sitl/
+
 # Log files, reports, archives, backups
 _log/
 _log_remote/
