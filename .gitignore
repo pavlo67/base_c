@@ -6,6 +6,10 @@ machina.yaml
 *.jpeg
 *.png
 *.mp4
+*.pgm
+*.ppm
+
+
 
 # build & IDE files
 cmake-build-debug/
