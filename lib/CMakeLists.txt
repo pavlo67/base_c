@@ -61,3 +61,25 @@ add_test(NAME joiner_test COMMAND joiner_test)
 
 #include(GoogleTest)
 #gtest_discover_tests(joiner_test)
+
+# lib_commands, lib_commands_generator ------------------------------------------------
+
+if(TARGET JsonCpp::JsonCpp)
+    set(BASE_JSONCPP_TARGET JsonCpp::JsonCpp)
+else()
+    set(BASE_JSONCPP_TARGET jsoncpp_lib)
+endif()
+
+add_library(lib_commands
+        commands/commands_contract.cpp
+        commands/commands_parse.cpp
+)
+target_link_libraries(lib_commands PUBLIC ${BASE_JSONCPP_TARGET})
+target_include_directories(lib_commands PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_library(lib_commands_generator
+        commands/generator/commands_generator.cpp
+        cpp/cpp.cpp
+)
+target_link_libraries(lib_commands_generator PUBLIC ${BASE_JSONCPP_TARGET})
+target_include_directories(lib_commands_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
