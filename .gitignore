@@ -1,5 +1,6 @@
 # Configs
 machina.yaml
+config_ids.yaml
 
 # Video artifacts
 *.jpg
