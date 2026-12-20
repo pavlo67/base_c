@@ -76,7 +76,7 @@ cleanup. Backend calls may block and cannot be interrupted by the watchdog.
 `stepperMotorExecutionMutex()` serializes full probes with multi-axis actors.
 Hold it through motor destruction; idle actors release it. Direct low-level callers
 must also coordinate shared GPIO. The actor handoff itself is documented by its
-consumer, [Machina move](../../../machina/move/info.md).
+consumer, [Pan-tilt move](../../../pan_tilt/move/info.md).
 
 ## Predictive braking
 

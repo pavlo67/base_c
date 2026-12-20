@@ -6,6 +6,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include "hardware/gpio/component_state_gpio.h"
 #include "hardware/stepper_motor/stepper_motor_series.h"
 #include "lib/config/config.h"
 #include "lib/config/config_component.h"
@@ -16,7 +17,7 @@ bool stepperMotorOptionsOk(stepper_motor_options_t& options, std::string& error)
 
 bool calculateMotorCalibration(double currentGearRatio, bool currentReversed, int16_t angleCurrentDeg_10,
     int16_t angleRealDeg_10, double& gearRatio, bool& reversed, std::string& error);
-class ComponentStateMove final : public ComponentState {
+class ComponentStateMove final : public ComponentState, public GpioPinsReserver {
 public:
     ComponentStateMove(std::string panSection, std::string tiltSection);
 
@@ -27,7 +28,7 @@ public:
     void test() final;
 
     void getMotors(std::array<StepperMotorRunConfig, 2>& motors) const;
-    [[nodiscard]] std::set<unsigned> getPins() const;
+    [[nodiscard]] std::set<unsigned> getPins() const final;
 
 private:
     mutable std::mutex mutex_;

@@ -10,6 +10,13 @@
 #include "gpio.h"
 #include "lib/config/config_component.h"
 
+// A component that uses GPIO pins outside ComponentStateGPIO (they are reserved there).
+class GpioPinsReserver {
+public:
+    virtual ~GpioPinsReserver() = default;
+    [[nodiscard]] virtual std::set<unsigned> getPins() const = 0;
+};
+
 class ComponentStateGPIO : public ComponentState {
 public:
     ComponentStateGPIO(std::string section, std::set<unsigned> reservedPins);
