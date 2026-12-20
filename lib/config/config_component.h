@@ -6,10 +6,12 @@
 #include <initializer_list>
 #include <map>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "config.h"
+#include "lib/joiner/joiner.h"
 #include "lib/strlib.h"
 
 using config_values_t = std::map<std::string, std::string>;
@@ -52,6 +54,14 @@ private:
 };
 
 using config_components_t = std::vector<std::pair<std::string, ComponentState*>>;
+
+// Registers a component state always together with its ComponentState base (reload, show and active config sections
+// find component states by it); ExtraBases are its other bases to be available from the joiner.
+template<typename... ExtraBases, typename T>
+[[nodiscard]] bool joinComponentState(Joiner& joiner, const InterfaceKey& key, T* state) {
+    static_assert(std::is_base_of_v<ComponentState, T>, "joinComponentState requires a ComponentState");
+    return joiner.Set<ExtraBases..., ComponentState>(key, state);
+}
 
 inline void printComponentState(const std::string& name, const std::map<std::string, std::string>& values) {
     printf("\n\n%s\n%s\n", name.c_str(), stringMapToMultilineString(values).c_str());
