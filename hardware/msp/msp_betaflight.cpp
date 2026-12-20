@@ -1,5 +1,6 @@
 #include "msp_betaflight.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "msp_codes.h"
@@ -58,7 +59,7 @@ bool decodeMspRxMap(const MspMessage& message, MspRxMap& rxMap) {
 bool decodeMspStatus(const MspMessage& message, MspStatus& status) {
     constexpr const char* onDecode = "[decodeMspStatus()]";
     if (!checkMessage(onDecode, message, MSP_STATUS, MSP_STATUS_PAYLOAD_LENGTH_MIN)) { return false; }
-    const uint8_t extension = message.payload[15] & 0x0F;
+    const uint8_t extension = message.payload[15] & MSP_FLIGHT_MODE_EXTENSION_MAX;
     const size_t armingOffset = 16 + extension;
     if (armingOffset + 5 > message.length) {
         printf("%s ERROR: payload length %u is less than %zu\n", onDecode, message.length, armingOffset + 5);
@@ -67,6 +68,8 @@ bool decodeMspStatus(const MspMessage& message, MspStatus& status) {
     status.cycleTimeUs             = readUint16(message.payload);
     status.sensors                 = readUint16(message.payload + 4);
     status.flightModeFlags         = readUint32(message.payload + 6);
+    status.flightModeFlagsExtensionCount = extension;
+    std::copy_n(message.payload + 16, extension, status.flightModeFlagsExtension);
     status.armingDisableFlagsCount = message.payload[armingOffset];
     status.armingDisableFlags      = readUint32(message.payload + armingOffset + 1);
     return true;
@@ -78,6 +81,30 @@ bool decodeMspAttitude(const MspMessage& message, MspAttitude& attitude) {
     attitude.pitchDeg = static_cast<float>(static_cast<int16_t>(readUint16(message.payload + 2))) / 10.0F;
     attitude.yawDeg   = static_cast<float>(static_cast<int16_t>(readUint16(message.payload + 4)));
     return true;
+}
+
+bool decodeMspBoxIds(const MspMessage& message, MspBoxIds& boxIds) {
+    if (!checkMessage("[decodeMspBoxIds()]", message, MSP_BOXIDS, 1)) { return false; }
+    boxIds.count = message.length;
+    std::copy_n(message.payload, message.length, boxIds.ids);
+    return true;
+}
+
+bool mspBoxFlagIndex(const MspBoxIds& boxIds, uint8_t boxId, uint8_t& index) {
+    for (uint8_t i = 0; i < boxIds.count; ++i) {
+        if (boxIds.ids[i] == boxId) {
+            index = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool mspStatusFlag(const MspStatus& status, uint8_t index) {
+    if (index < 32) { return (status.flightModeFlags & (uint32_t{1} << index)) != 0; }
+    const unsigned byte = (index - 32U) / 8U;
+    if (byte >= status.flightModeFlagsExtensionCount) { return false; }
+    return (status.flightModeFlagsExtension[byte] & (1U << ((index - 32U) % 8U))) != 0;
 }
 
 static uint16_t readUint16(const uint8_t* data) {

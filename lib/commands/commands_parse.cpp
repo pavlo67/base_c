@@ -222,6 +222,10 @@ bool makeCommand(const std::string& data, cmd_t& command, std::string& error) {
 
 bool command2Atomic(const cmd_t& command, cmd_atomic_t& atomicCommand, std::string& error) {
     error.clear();
+    const cmd_def_t* definition = findCommandDefinition(command.id);
+    if (definition && definition->packet) {
+        return fail(error, "not a command", "id=" + std::to_string(command.id) + " is a state packet of the workers");
+    }
     size_t expectedSize = 0;
     if (!expectedParamsSize(command.id, expectedSize, error)) { return false; }
     if (command.params.size() != expectedSize) {

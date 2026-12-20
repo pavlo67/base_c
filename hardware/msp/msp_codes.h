@@ -6,6 +6,7 @@
 // Betaflight MSP v1 command codes
 inline constexpr uint8_t MSP_RX_MAP         =  64;
 inline constexpr uint8_t MSP_OSD_CHAR_WRITE =  87;
+inline constexpr uint8_t MSP_BOXIDS         = 119;
 inline constexpr uint8_t MSP_STATUS         = 101;
 inline constexpr uint8_t MSP_RC             = 105;
 inline constexpr uint8_t MSP_ATTITUDE       = 108;

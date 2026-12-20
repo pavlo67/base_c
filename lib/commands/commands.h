@@ -48,7 +48,8 @@ typedef struct {
 } cmd_field_def_t;
 
 // routes: bit mask of command receivers, its bits are defined by the application (0: handled by control itself);
-// mode: the command selects an application mode
+// mode: the command selects an application mode;
+// packet: a state packet exchanged by workers through their registers, not a command (see below)
 typedef struct {
     cmd_id_t        id;
     char            name[32];
@@ -56,6 +57,7 @@ typedef struct {
     cmd_field_def_t fields[16];
     uint8_t         routes;
     bool            mode;
+    bool            packet;
 } cmd_def_t;
 
 
@@ -97,6 +99,13 @@ inline cmd_atomic_t unpackCommand(uint64_t value) {
     for (unsigned i = 0; i < 5; ++i) { command.params[i] = static_cast<uint8_t>(value >> (8 * (i + 1))); }
     return command;
 }
+
+// A register value is either a command or a state packet; both carry the compact ID in the low 8 bits.
+// Command: cmd_atomic_t, 40 bits of params and a 16-bit sequence; the receiver executes each new sequence once
+// and acknowledges it by commandState().
+// State packet: 56 bits of payload, its layout is defined by the packet itself (see its description); no sequence
+// and no acknowledgment: the writer overwrites the register with the current state and the reader takes the latest one.
+inline cmd_atomic_id_t packetId(uint64_t packet) { return static_cast<cmd_atomic_id_t>(packet); }
 
 inline uint16_t commandSequence(uint64_t value) { return static_cast<uint16_t>(value >> 48); }
 

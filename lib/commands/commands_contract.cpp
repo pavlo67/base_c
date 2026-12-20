@@ -31,6 +31,11 @@ bool isModeCommand(cmd_id_t id) {
     return definition && definition->mode;
 }
 
+bool isPacket(cmd_id_t id) {
+    const cmd_def_t* definition = findCommandDefinition(id);
+    return definition && definition->packet;
+}
+
 uint8_t commandRoutes(cmd_id_t id) {
     const cmd_def_t* definition = findCommandDefinition(id);
     return definition ? definition->routes : 0;

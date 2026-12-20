@@ -218,6 +218,13 @@ TEST(MspBetaflight, Status) {
     ASSERT_TRUE(mspStatusArmed(status));
     ASSERT_EQ(status.armingDisableFlagsCount, 26);
     ASSERT_EQ(status.armingDisableFlags, 0x80000004U);
+    ASSERT_EQ(status.flightModeFlagsExtensionCount, 1);
+    ASSERT_TRUE(mspStatusFlag(status, 1));
+    ASSERT_FALSE(mspStatusFlag(status, 2));
+    ASSERT_FALSE(mspStatusFlag(status, 32));    // extension 0xAA: bits 33, 35, 37, 39
+    ASSERT_TRUE(mspStatusFlag(status, 33));
+    ASSERT_TRUE(mspStatusFlag(status, 39));
+    ASSERT_FALSE(mspStatusFlag(status, 40));
 
     printf("[MSP] truncated status\n");
     payload.resize(18);
@@ -231,4 +238,20 @@ TEST(MspBetaflight, Attitude) {
     ASSERT_FLOAT_EQ(attitude.rollDeg, -12.5F);
     ASSERT_FLOAT_EQ(attitude.pitchDeg, 3.0F);
     ASSERT_FLOAT_EQ(attitude.yawDeg, 270.0F);
+}
+
+TEST(MspBetaflight, BoxIds) {
+    printf("[MSP] box ids ARM, ANGLE, HORIZON, FAILSAFE\n");
+    MspBoxIds boxIds{};
+    ASSERT_TRUE(decodeMspBoxIds(message(MSP_BOXIDS, {0, 1, 2, 27}), boxIds));
+    ASSERT_EQ(boxIds.count, 4);
+    uint8_t index = 0;
+    ASSERT_TRUE(mspBoxFlagIndex(boxIds, MSP_BOX_ARM, index));
+    ASSERT_EQ(index, 0);
+    ASSERT_TRUE(mspBoxFlagIndex(boxIds, MSP_BOX_ANGLE, index));
+    ASSERT_EQ(index, 1);
+    ASSERT_TRUE(mspBoxFlagIndex(boxIds, MSP_BOX_FAILSAFE, index));
+    ASSERT_EQ(index, 3);
+    ASSERT_FALSE(mspBoxFlagIndex(boxIds, MSP_BOX_MSP_OVERRIDE, index));
+    ASSERT_FALSE(decodeMspBoxIds(message(MSP_BOXIDS, {}), boxIds));
 }

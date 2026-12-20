@@ -150,6 +150,17 @@ namespace {
             printMessageError(source, messageIndex, "field 'mode' must be bool", message["mode"]);
             return false;
         }
+        if (message.isMember("packet") && !message["packet"].isBool()) {
+            printMessageError(source, messageIndex, "field 'packet' must be bool", message["packet"]);
+            return false;
+        }
+        const bool packet = message.get("packet", false).asBool();
+        if (packet && (message.get("mode", false).asBool() || !message["routes"].isArray() || !message["routes"].empty() ||
+                !message["fields"].isNull())) {
+            printMessageError(source, messageIndex, "a packet has no mode, routes or fields (its layout is in the description)",
+                message);
+            return false;
+        }
         if (!message["routes"].isArray()) {
             printMessageError(source, messageIndex, "field 'routes' is missing or is not array", message);
             return false;
@@ -204,7 +215,8 @@ namespace {
         if (!readFields(source, messageIndex, fields, body)) {
             return false;
         }
-        body << "}, " << routeBits << ", " << (message.get("mode", false).asBool() ? "true" : "false") << "}";
+        body << "}, " << routeBits << ", " << (message.get("mode", false).asBool() ? "true" : "false") << ", "
+             << (packet ? "true" : "false") << "}";
         generated.definitions[index] = body.str();
         generated.messages.append(message);
         return true;

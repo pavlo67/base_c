@@ -18,6 +18,7 @@ const commands_contract_t* commandsContract();
 
 const cmd_def_t* findCommandDefinition(cmd_id_t id);
 bool isModeCommand(cmd_id_t id);
+bool isPacket(cmd_id_t id);
 uint8_t commandRoutes(cmd_id_t id);
 
 #endif // BASE_COMMANDS_CONTRACT_H

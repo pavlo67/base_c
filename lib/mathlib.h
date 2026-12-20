@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 constexpr float EPS = 1e-8;
@@ -16,6 +17,18 @@ double dot(const Vec2D& a, const Vec2D& b);
 double len(const Vec2D& v);
 Vec2D normalized(Vec2D v, double eps = 1e-9);
 double angleToHorizontalRad(const Vec2D& v);
+
+// width bits (1..64) of value starting at bit offset
+inline uint64_t bitField64(uint64_t value, unsigned offset, unsigned width) {
+    const uint64_t mask = width >= 64 ? ~uint64_t{0} : (uint64_t{1} << width) - 1;
+    return (value >> offset) & mask;
+}
+
+// value with width bits (1..64) at bit offset replaced by the low bits of field
+inline uint64_t withBitField64(uint64_t value, unsigned offset, unsigned width, uint64_t field) {
+    const uint64_t mask = width >= 64 ? ~uint64_t{0} : (uint64_t{1} << width) - 1;
+    return (value & ~(mask << offset)) | ((field & mask) << offset);
+}
 
 inline bool isFinitePositive(double value) {
     return std::isfinite(value) && value > 0.0;
