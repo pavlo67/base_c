@@ -107,6 +107,7 @@ add_test(NAME read_writer_test COMMAND read_writer_test)
 add_library(hardware_msp
         msp/msp.cpp
         msp/msp_betaflight.cpp
+        msp/msp_identify.cpp
 )
 target_link_libraries(hardware_msp PUBLIC hardware_read_writer)
 

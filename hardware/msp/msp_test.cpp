@@ -1,6 +1,7 @@
 #include "msp.h"
 #include "msp_betaflight.h"
 #include "msp_codes.h"
+#include "msp_identify.h"
 
 #include <gtest/gtest.h>
 
@@ -255,4 +256,77 @@ TEST(MspBetaflight, BoxIds) {
     ASSERT_EQ(index, 3);
     ASSERT_FALSE(mspBoxFlagIndex(boxIds, MSP_BOX_MSP_OVERRIDE, index));
     ASSERT_FALSE(decodeMspBoxIds(message(MSP_BOXIDS, {}), boxIds));
+}
+
+TEST(MspBetaflight, RxMapLetters) {
+    printf("[MSP] rcmap letters\n");
+    MspRxMap rxMap{};
+    ASSERT_TRUE(parseMspRxMap("AETR1234", rxMap));   // Betaflight default: throttle on channel 3
+    const uint8_t aetr[MSP_RX_MAP_LENGTH] = {0, 1, 3, 2, 4, 5, 6, 7};
+    ASSERT_TRUE(std::equal(rxMap.map, rxMap.map + MSP_RX_MAP_LENGTH, aetr));
+    ASSERT_TRUE(parseMspRxMap("AERT1234", rxMap));
+    ASSERT_TRUE(std::equal(rxMap.map, rxMap.map + MSP_RX_MAP_LENGTH, MSP_RX_MAP_AERT.map));
+    ASSERT_TRUE(parseMspRxMap("taer", rxMap));
+    const uint8_t taer[MSP_RX_MAP_LENGTH] = {1, 2, 3, 0, 4, 5, 6, 7};
+    ASSERT_TRUE(std::equal(rxMap.map, rxMap.map + MSP_RX_MAP_LENGTH, taer));
+    ASSERT_FALSE(parseMspRxMap("AETR123", rxMap));
+    ASSERT_FALSE(parseMspRxMap("AETA1234", rxMap));
+    ASSERT_FALSE(parseMspRxMap("AET1R234", rxMap));
+    ASSERT_FALSE(parseMspRxMap("AETR1235", rxMap));
+
+    printf("[MSP] MSP_SET_RX_MAP payload\n");
+    uint8_t payload[MSP_PAYLOAD_LENGTH_MAX];
+    ASSERT_EQ(encodeMspSetRxMap(rxMap, payload), MSP_RX_MAP_LENGTH);
+    ASSERT_TRUE(std::equal(payload, payload + MSP_RX_MAP_LENGTH, taer));
+}
+
+TEST(MspBetaflight, ModeRanges) {
+    printf("[MSP] mode range steps\n");
+    ASSERT_EQ(mspModeRangeStep(900), 0);
+    ASSERT_EQ(mspModeRangeStep(1700), 32);
+    ASSERT_EQ(mspModeRangeStep(2100), MSP_MODE_RANGE_STEP_MAX);
+    ASSERT_EQ(mspModeRangeStep(800), 0);
+    ASSERT_EQ(mspModeRangeStep(2500), MSP_MODE_RANGE_STEP_MAX);
+
+    printf("[MSP] MSP_MODE_RANGES: ARM on AUX1, ANGLE on AUX2, unused slot\n");
+    MspModeRanges ranges{};
+    ASSERT_TRUE(decodeMspModeRanges(message(MSP_MODE_RANGES, {0, 0, 32, 48, 1, 1, 32, 48, 0, 0, 0, 0}), ranges));
+    ASSERT_EQ(ranges.count, 3);
+    ASSERT_EQ(ranges.ranges[1].boxId, MSP_BOX_ANGLE);
+    ASSERT_EQ(ranges.ranges[1].auxIndex, 1);
+    ASSERT_EQ(ranges.ranges[1].startStep, 32);
+    ASSERT_EQ(ranges.ranges[1].endStep, 48);
+    ASSERT_FALSE(decodeMspModeRanges(message(MSP_MODE_RANGES, {}), ranges));
+
+    printf("[MSP] MSP_SET_MODE_RANGE payload\n");
+    uint8_t payload[MSP_PAYLOAD_LENGTH_MAX];
+    ASSERT_EQ(encodeMspSetModeRange(5, {MSP_BOX_MSP_OVERRIDE, 2, 32, 48}, payload), 7);
+    const uint8_t expected[] = {5, MSP_BOX_MSP_OVERRIDE, 2, 32, 48, 0, MSP_BOX_ARM};
+    ASSERT_TRUE(std::equal(expected, expected + sizeof(expected), payload));
+}
+
+TEST(MspIdentify, IdentityFromResponses) {
+    printf("[MSP] identity: API, UID, board, craft name\n");
+    MemoryReadWriter readWriter;
+    readWriter.chunks_.push_back(responseFrame(MSP_API_VERSION, {0, 1, 46}));
+    readWriter.chunks_.push_back(responseFrame(MSP_UID, {0x01, 0x02, 0x03, 0x04, 0xAA, 0xBB, 0xCC, 0xDD, 0, 0, 0, 0x80}));
+    readWriter.chunks_.push_back(responseFrame(MSP_BOARD_INFO, {'S', '7', 'X', '2', 0, 0}));
+    readWriter.chunks_.push_back(responseFrame(MSP_NAME, {'a', 'v', 'i', 's'}));
+    MspClient msp(readWriter);
+    ASSERT_TRUE(msp.connect());
+    MspIdentity identity{};
+    ASSERT_TRUE(mspIdentify(msp, 50, identity));
+    ASSERT_EQ(identity.apiMajor, 1);
+    ASSERT_EQ(identity.apiMinor, 46);
+    ASSERT_TRUE(identity.hasUid);
+    ASSERT_EQ(mspUidHex(identity), "04030201DDCCBBAA80000000");
+    ASSERT_EQ(identity.boardId, "S7X2");
+    ASSERT_EQ(identity.craftName, "avis");
+
+    printf("[MSP] identity: no answer\n");
+    MemoryReadWriter silent;
+    MspClient silentMsp(silent);
+    ASSERT_TRUE(silentMsp.connect());
+    ASSERT_FALSE(mspIdentify(silentMsp, 20, identity));
+    ASSERT_EQ(mspUidHex(identity), "");
 }

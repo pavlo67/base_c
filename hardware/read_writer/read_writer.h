@@ -2,6 +2,7 @@
 #define BASE_HARDWARE_READ_WRITER_H
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -71,5 +72,11 @@ private:
     std::string host_;
     uint16_t    port_;
 };
+
+inline constexpr const char* READ_WRITER_TCP_PREFIX = "tcp://";
+
+// "tcp://<host>:<port>" makes ReadWriterTCP, otherwise the address is a comma-separated list of serial devices
+// (ReadWriterSerial with baudRate); nullptr on a wrong address.
+std::unique_ptr<ReadWriter> makeReadWriter(const std::string& address, int baudRate);
 
 #endif // BASE_HARDWARE_READ_WRITER_H

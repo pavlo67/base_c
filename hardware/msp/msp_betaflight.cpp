@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "msp_codes.h"
 
@@ -9,6 +10,8 @@ static constexpr uint8_t MSP_STICKS_CNT                 = 4;
 static constexpr uint8_t MSP_RC_PAYLOAD_LENGTH_MIN      = 2 * MSP_STICKS_CNT;
 static constexpr uint8_t MSP_STATUS_PAYLOAD_LENGTH_MIN  = 16;
 static constexpr uint8_t MSP_ATTITUDE_PAYLOAD_LENGTH    = 6;
+static constexpr uint8_t MSP_MODE_RANGE_LENGTH          = 4;
+static constexpr const char* MSP_RX_MAP_LETTERS         = "AERT1234";  // logical order of MspRxMap
 
 static uint16_t readUint16(const uint8_t* data);
 static uint32_t readUint32(const uint8_t* data);
@@ -88,6 +91,76 @@ bool decodeMspBoxIds(const MspMessage& message, MspBoxIds& boxIds) {
     boxIds.count = message.length;
     std::copy_n(message.payload, message.length, boxIds.ids);
     return true;
+}
+
+bool decodeMspModeRanges(const MspMessage& message, MspModeRanges& ranges) {
+    if (!checkMessage("[decodeMspModeRanges()]", message, MSP_MODE_RANGES, MSP_MODE_RANGE_LENGTH)) { return false; }
+    ranges.count = message.length / MSP_MODE_RANGE_LENGTH;
+    for (uint8_t i = 0; i < ranges.count; ++i) {
+        const uint8_t* data = message.payload + MSP_MODE_RANGE_LENGTH * i;
+        ranges.ranges[i] = {data[0], data[1], data[2], data[3]};
+    }
+    return true;
+}
+
+uint8_t encodeMspSetModeRange(uint8_t slot, const MspModeRange& range, uint8_t payload[MSP_PAYLOAD_LENGTH_MAX]) {
+    payload[0] = slot;
+    payload[1] = range.boxId;
+    payload[2] = range.auxIndex;
+    payload[3] = range.startStep;
+    payload[4] = range.endStep;
+    payload[5] = 0;              // mode logic: OR
+    payload[6] = MSP_BOX_ARM;    // linked to: none (ARM can't be a link target)
+    return 7;
+}
+
+uint8_t encodeMspSetRxMap(const MspRxMap& rxMap, uint8_t payload[MSP_PAYLOAD_LENGTH_MAX]) {
+    std::copy_n(rxMap.map, MSP_RX_MAP_LENGTH, payload);
+    return MSP_RX_MAP_LENGTH;
+}
+
+bool parseMspRxMap(const std::string& letters, MspRxMap& rxMap) {
+    constexpr const char* onParse = "[parseMspRxMap()]";
+    // "AETR" is the short form of "AETR1234"
+    std::string full = letters;
+    if (full.size() == MSP_STICKS_CNT) { full += MSP_RX_MAP_LETTERS + MSP_STICKS_CNT; }
+    if (full.size() != MSP_RX_MAP_LENGTH) {
+        printf("%s ERROR: '%s' must have %u or %u letters\n", onParse, letters.c_str(), MSP_STICKS_CNT,
+            MSP_RX_MAP_LENGTH);
+        return false;
+    }
+    MspRxMap candidate{};
+    bool used[MSP_RX_MAP_LENGTH] = {};
+    for (uint8_t raw = 0; raw < MSP_RX_MAP_LENGTH; ++raw) {
+        const char letter = static_cast<char>(full[raw] >= 'a' && full[raw] <= 'z' ? full[raw] - 'a' + 'A' : full[raw]);
+        const char* found = std::strchr(MSP_RX_MAP_LETTERS, letter);
+        if (letter == '\0' || !found) {
+            printf("%s ERROR: '%s': wrong letter '%c' at position %u\n", onParse, letters.c_str(), full[raw], raw);
+            return false;
+        }
+        const auto logical = static_cast<uint8_t>(found - MSP_RX_MAP_LETTERS);
+        if (used[logical]) {
+            printf("%s ERROR: '%s': letter '%c' is repeated\n", onParse, letters.c_str(), full[raw]);
+            return false;
+        }
+        used[logical] = true;
+        candidate.map[logical] = raw;
+    }
+    for (uint8_t i = 0; i < MSP_STICKS_CNT; ++i) {
+        if (candidate.map[i] >= MSP_STICKS_CNT) {
+            printf("%s ERROR: '%s': sticks must take the first %u positions\n", onParse, letters.c_str(),
+                MSP_STICKS_CNT);
+            return false;
+        }
+    }
+    rxMap = candidate;
+    return true;
+}
+
+uint8_t mspModeRangeStep(uint16_t us) {
+    const uint16_t constrained = std::clamp<uint16_t>(us, MSP_MODE_RANGE_MIN_US,
+        MSP_MODE_RANGE_MIN_US + MSP_MODE_RANGE_STEP_US * MSP_MODE_RANGE_STEP_MAX);
+    return static_cast<uint8_t>((constrained - MSP_MODE_RANGE_MIN_US) / MSP_MODE_RANGE_STEP_US);
 }
 
 bool mspBoxFlagIndex(const MspBoxIds& boxIds, uint8_t boxId, uint8_t& index) {

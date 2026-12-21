@@ -45,9 +45,8 @@ AGENTS.md в git-підмодулях — це копії кореневого A
 Надавай перевагу паттернам, які вже присутні в проєкті, над можливими новими конвенціями. Перед написанням або зміною програмного коду спочатку 
 шукай відповідні готові helper-функції в `lib/` і `hardware/`. 
 
-For every new function, ask: - Is it's not tightly coupled to one function and reusable outside this file? If the answer is yes,
-move it to `lib/` or `hardware/` as appropriate. In particular, CSV/text helpers, bool/string conversion helpers, math helpers,
-filesystem helpers, and small formatting helpers are reusable and should be moved to common directories by default unless proven otherwise.
+Всі функції, придатні до універсального застосування, виносимо у відповідні директорії хелперів в base/lib/..., cv/lib/... тощо. In particular, 
+CSV/text/formatting, bool/string conversion, math and filesystem helpers are reusable and should be moved to common directories by default.
 
 Функція `main()` в`main.cpp` записується першою — після всіх #include, констант, типів, статичних змінних і декларацій хелперів (без body). 
 Аналогічно і в инших cpp-файлах — спершу декларації, потім основні змістовні функції/методи, а всі хелпери — в кінці файлу. 
@@ -55,16 +54,13 @@ filesystem helpers, and small formatting helpers are reusable and should be move
 Всі поля обʼєктів і структур з методами повинні закінчуватись підкреслюванням, наприклад: `.original_`, поля структур, в яких нема методів, 
 повинні іменуватись без підкреслювання: `.original`.
 
-Never create overloaded functions or cv. Every function or method must have a unique name within its scope, 
-regardless of differences in parameter types, parameter count, qualifiers, or return type. If two operations require 
-different signatures, give them different, descriptive names.
+Never create overloaded functions or cv. Every function or method must have a unique name within its scope,  regardless of differences in 
+parameter types, parameter count, qualifiers, or return type. If two operations require different signatures, give them different, descriptive names.
 
-Guard platform-specific code, including its headers, with platform preprocessor macros so that it is active only on its target platform.
+Не використовуй std::cout, std::cerr — скрізь користуємось тільки printf().  
 
-Не використовуй std::cout, std::cerr будь-де поза тестами — скрізь користуємось тільки printf().  
-
-Compile definitions не слід визначати в CMakeLists.txt, за винятком тих, значення яких генерує сам cmake в процесі виконання. 
-Коли потрібна wide-range константа, її місце — в defines_<PROJECT_ALIAS>.h і в defines_<PROJECT_ALIAS>_example.h в корені проєкту.  
+Compile definitions не слід визначати в CMakeLists.txt, за винятком тих, які генерує сам cmake. Всі wide-range константи/defin'и розміщаємо в
+defines.h/defines_exmple.h або в defines_<PROJECT_ALIAS>.h/defines_<PROJECT_ALIAS>_example.h в підмодулях.  
 
 Wrap all single-statement `if`/`for`/`while` bodies in curly braces, for example:
 
@@ -79,7 +75,7 @@ Wrap all single-statement `if`/`for`/`while` bodies in curly braces, for example
         #endif
     }
 
-Скрізь, де "return 0/1" означають успіх/невдачу, пишемо, відповідно: "return EXIT_SUCCESS;" або "return EXIT_FAILURE;"
+Скрізь, де "return 0/1" означає успіх/невдачу, пишемо, відповідно: "return EXIT_SUCCESS;" або "return EXIT_FAILURE;"
 
 ## Обробка помилок
 
@@ -166,6 +162,8 @@ sh-скрипти слід писати так, щоб вони не брали 
 Етапи збірки:
 1. Під час відладки — виключно застосунок, потрібний для поточної перевірки/запуску. Не збирай инші цілі, які лише компілюють змінений файл.
 2. Фінальна перевірка — після завершення завдання, по окремому запиту збери всі цілі, що залежать від змінених файлів, і прожени тести. 
+
+При розгортанні/оновленні системи на RPI по замовчуванню збирай тільки pan_tilt/apps/machina_main або avis/apps/... (це залежить від конкретної RPI).
 
 Повну збірку (ninja без цілей) роби тільки на запит.
 

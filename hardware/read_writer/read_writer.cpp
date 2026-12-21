@@ -1,14 +1,47 @@
 #include "read_writer.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 static int waitForFd(int fd, short events, int timeoutMs);
+
+std::unique_ptr<ReadWriter> makeReadWriter(const std::string& address, int baudRate) {
+    constexpr const char* onMake = "[makeReadWriter()]";
+    const std::string tcpPrefix = READ_WRITER_TCP_PREFIX;
+    if (address.rfind(tcpPrefix, 0) == 0) {
+        const std::string hostPort = address.substr(tcpPrefix.size());
+        const size_t colon = hostPort.rfind(':');
+        const std::string portText = colon == std::string::npos ? "" : hostPort.substr(colon + 1);
+        char* end = nullptr;
+        const unsigned long port = portText.empty() ? 0 : std::strtoul(portText.c_str(), &end, 10);
+        if (colon == 0 || port == 0 || port > UINT16_MAX || *end != '\0') {
+            printf("%s ERROR: '%s' must be %s<host>:<port>\n", onMake, address.c_str(), READ_WRITER_TCP_PREFIX);
+            return nullptr;
+        }
+        return std::make_unique<ReadWriterTCP>(hostPort.substr(0, colon), static_cast<uint16_t>(port));
+    }
+    std::vector<std::string> devices;
+    size_t begin = 0;
+    while (begin <= address.size()) {
+        const size_t comma = std::min(address.find(',', begin), address.size());
+        const std::string device = address.substr(begin, comma - begin);
+        if (device.empty()) {
+            printf("%s ERROR: '%s': empty serial device in the list\n", onMake, address.c_str());
+            return nullptr;
+        }
+        devices.push_back(device);
+        begin = comma + 1;
+    }
+    return std::make_unique<ReadWriterSerial>(std::move(devices), baudRate);
+}
 
 ReadWriterFd::~ReadWriterFd() {
     ReadWriterFd::disconnect();

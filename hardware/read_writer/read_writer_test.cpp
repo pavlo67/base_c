@@ -152,3 +152,19 @@ TEST(ReadWriterSerial, ConnectFailures) {
     ReadWriterSerial missing({"/dev/missing_serial_device"}, 115200);
     ASSERT_FALSE(missing.connect());
 }
+
+TEST(ReadWriter, MakeByAddress) {
+    printf("[RW] tcp://127.0.0.1:5761 makes a TCP connection\n");
+    auto readWriter = makeReadWriter("tcp://127.0.0.1:5761", 115200);
+    ASSERT_NE(dynamic_cast<ReadWriterTCP*>(readWriter.get()), nullptr);
+    printf("[RW] serial devices list\n");
+    readWriter = makeReadWriter("/dev/ttyACM0,/dev/ttyACM1", 115200);
+    ASSERT_NE(dynamic_cast<ReadWriterSerial*>(readWriter.get()), nullptr);
+    printf("[RW] wrong addresses\n");
+    ASSERT_EQ(makeReadWriter("tcp://127.0.0.1", 115200), nullptr);
+    ASSERT_EQ(makeReadWriter("tcp://127.0.0.1:0", 115200), nullptr);
+    ASSERT_EQ(makeReadWriter("tcp://:5761", 115200), nullptr);
+    ASSERT_EQ(makeReadWriter("tcp://127.0.0.1:57x", 115200), nullptr);
+    ASSERT_EQ(makeReadWriter("/dev/ttyACM0,", 115200), nullptr);
+    ASSERT_EQ(makeReadWriter("", 115200), nullptr);
+}

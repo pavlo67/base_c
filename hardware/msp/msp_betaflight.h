@@ -2,6 +2,7 @@
 #define BASE_HARDWARE_MSP_BETAFLIGHT_H
 
 #include <cstdint>
+#include <string>
 
 #include "msp.h"
 
@@ -32,7 +33,26 @@ struct MspRxMap {
     uint8_t map[MSP_RX_MAP_LENGTH];
 };
 
-inline constexpr MspRxMap MSP_RX_MAP_AETR = {{0, 1, 2, 3, 4, 5, 6, 7}};
+// Betaflight rcmap "AERT1234": raw channels in the logical order
+inline constexpr MspRxMap MSP_RX_MAP_AERT = {{0, 1, 2, 3, 4, 5, 6, 7}};
+
+// Mode activation ranges (MSP_MODE_RANGES): a mode is on while startUs <= AUX < endUs, steps of 25 us from 900 us.
+inline constexpr uint16_t MSP_MODE_RANGE_MIN_US   = 900;
+inline constexpr uint16_t MSP_MODE_RANGE_STEP_US  = 25;
+inline constexpr uint8_t  MSP_MODE_RANGE_STEP_MAX = 48;  // 2100 us
+inline constexpr uint8_t  MSP_MODE_RANGES_MAX     = MSP_PAYLOAD_LENGTH_MAX / 4;
+
+struct MspModeRange {
+    uint8_t boxId;      // permanent box ID
+    uint8_t auxIndex;   // 0 = AUX1
+    uint8_t startStep;
+    uint8_t endStep;    // startStep >= endStep: the slot is unused
+};
+
+struct MspModeRanges {
+    uint8_t      count;
+    MspModeRange ranges[MSP_MODE_RANGES_MAX];
+};
 
 // Bit 0 of flightModeFlags is always ARM; other bits follow the configured mode boxes.
 inline constexpr uint32_t MSP_FLIGHT_MODE_ARM = 0x00000001;
@@ -75,6 +95,15 @@ bool    decodeMspRxMap(const MspMessage& message, MspRxMap& rxMap);
 bool    decodeMspStatus(const MspMessage& message, MspStatus& status);
 bool    decodeMspAttitude(const MspMessage& message, MspAttitude& attitude);
 bool    decodeMspBoxIds(const MspMessage& message, MspBoxIds& boxIds);
+bool    decodeMspModeRanges(const MspMessage& message, MspModeRanges& ranges);
+// MSP_SET_MODE_RANGE payload for the slot (OR logic, not linked); returns the payload length.
+uint8_t encodeMspSetModeRange(uint8_t slot, const MspModeRange& range, uint8_t payload[MSP_PAYLOAD_LENGTH_MAX]);
+// MSP_SET_RX_MAP payload; returns the payload length.
+uint8_t encodeMspSetRxMap(const MspRxMap& rxMap, uint8_t payload[MSP_PAYLOAD_LENGTH_MAX]);
+// Betaflight rcmap letters ("AETR1234", "TAER1234", ...): the letter position is the raw channel; false on a wrong map.
+bool    parseMspRxMap(const std::string& letters, MspRxMap& rxMap);
+// Range step of an RC value in microseconds (900..2100 us).
+uint8_t mspModeRangeStep(uint16_t us);
 // Bit index of the box in MSP_STATUS flight mode flags; false when the box is not active.
 bool    mspBoxFlagIndex(const MspBoxIds& boxIds, uint8_t boxId, uint8_t& index);
 // Flight mode flag by its bit index, including the extension bytes.
