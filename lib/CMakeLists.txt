@@ -23,6 +23,7 @@ add_library(lib_server_http_mngs
         strlib.cpp
         server/mongoose/component_state_server_http.cpp
         server/mongoose/mngs.cpp
+        server/mongoose/mngs_client.cpp
         server/server.cpp
 )
 if(TARGET yaml-cpp::yaml-cpp)
@@ -83,3 +84,21 @@ add_library(lib_commands_generator
 )
 target_link_libraries(lib_commands_generator PUBLIC ${BASE_JSONCPP_TARGET})
 target_include_directories(lib_commands_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+# lib_http_interface, lib_http_interface_generator ------------------------------------
+
+add_library(lib_http_interface
+        http_interface/http_interface.cpp
+)
+target_link_libraries(lib_http_interface PUBLIC lib_server_http_mngs ${BASE_JSONCPP_TARGET})
+target_include_directories(lib_http_interface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_library(lib_http_interface_generator
+        http_interface/generator/http_interface_generator.cpp
+)
+if(TARGET yaml-cpp::yaml-cpp)
+    target_link_libraries(lib_http_interface_generator PUBLIC yaml-cpp::yaml-cpp)
+else()
+    target_link_libraries(lib_http_interface_generator PUBLIC yaml-cpp)
+endif()
+target_include_directories(lib_http_interface_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
