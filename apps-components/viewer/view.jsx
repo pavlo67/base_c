@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { imageNavigationCommands, viewerSettingsCommands } from './commands.js';
-import { Path } from '../../apps-framework/js/path.jsx';
+import { Path } from '@app-framework/path.jsx';
+import './style.css';
 
 const SMOOTH_ICON = '◍';
 const TEXT_WRAP_LABELS = {auto: 'auto', wrap: 'wrap', pre: 'no wrap'};

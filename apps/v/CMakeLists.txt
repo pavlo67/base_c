@@ -8,11 +8,13 @@ list(APPEND APP_COMPONENTS_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../../../vis
 app_backend(
     TECHNOLOGY cpp
     ENTRY main.cpp
-    COMPONENTS files viewer detection_range
+    COMPONENTS files viewer
+    OPTIONAL_COMPONENTS detection_range
 )
 app_frontend(
     TECHNOLOGY preact
-    COMPONENTS files viewer detection_range
+    COMPONENTS files viewer
+    OPTIONAL_COMPONENTS detection_range
 )
 app_test()
 app_install()

@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { get, url } from '../../apps-framework/js/http.js';
+import { get, url } from '@app-framework/http.js';
 import { imageNavigationCommands, viewerSettingsCommands } from './commands.js';
 import { View } from './view.jsx';
 

@@ -1,4 +1,4 @@
-import { post } from '../../apps-framework/js/http.js';
+import { post } from '@app-framework/http.js';
 
 // returns the moved file path
 export async function moveFile(source, targetDirectory) {

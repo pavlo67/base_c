@@ -5,21 +5,21 @@
 #include <exception>
 #include <stdexcept>
 
-static constexpr int kDefaultPort = 8080;
+static constexpr const char* HEALTH_PATH = "/api/health";
 
 static fs::path executablePathFromInvocation(const char* executablePath);
 static fs::path defaultAssetDirectory(const char* executablePath, const char* appName);
 
-int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes) {
-    return runAppWithStartupParameters(argc, argv, appName, registerRoutes, {});
+int runApp(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes) {
+    return runAppWithStartupParameters(argc, argv, appName, defaultPort, registerRoutes, {});
 }
 
-int runAppWithStartupParameters(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes,
+int runAppWithStartupParameters(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes,
         const std::vector<AppStartupParameter>& startupParameters) {
     try {
         fs::path root;
         fs::path assets;
-        int port = kDefaultPort;
+        int port = defaultPort;
         if (argc == 1) {
             root = fs::current_path();
             assets = defaultAssetDirectory(argv[0], appName);
@@ -35,6 +35,7 @@ int runAppWithStartupParameters(int argc, char** argv, const char* appName, AppR
         }
         httplib::Server server;
         server.set_default_headers({{"Cache-Control", "no-store"}});
+        server.Get(HEALTH_PATH, [](const httplib::Request&, httplib::Response&) {});
         registerRoutes(server, root);
         if (!server.set_mount_point("/", assets.string())) {
             printf("ERROR: cannot mount frontend assets: %s\n", assets.c_str());

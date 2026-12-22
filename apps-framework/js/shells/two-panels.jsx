@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 const MINIMUM_PANEL_PERCENT = 20;
+const FORM_FIELD_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
 
 // left and right are render functions: active => panel content; initialActive: 'left' (default) or 'right'
 export function TwoPanels({ left, right, initialActive = 'left' }) {
@@ -29,7 +30,7 @@ export function TwoPanels({ left, right, initialActive = 'left' }) {
     }, []);
 
     return <section class="two-panels" ref={panelsRef} onKeyDown={event => {
-        if (event.key === 'Tab') {
+        if (event.key === 'Tab' && !isFormField(event.target)) {
             event.preventDefault();
             setActivePanel(panel => panel === 'left' ? 'right' : 'left');
         }
@@ -44,4 +45,9 @@ export function TwoPanels({ left, right, initialActive = 'left' }) {
             {right ? right(activePanel === 'right') : null}
         </div>
     </section>;
+}
+
+// Tab inside a form field keeps its standard focus navigation
+function isFormField(element) {
+    return FORM_FIELD_TAGS.includes(element.tagName) || element.isContentEditable;
 }

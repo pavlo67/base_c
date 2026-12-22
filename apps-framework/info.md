@@ -16,10 +16,13 @@ This repository is a draft reusable framework for small, component-oriented appl
 | Model (`model.cpp`, optional `model.hpp`) | Backend domain logic and HTTP handlers. Keep transport and domain logic distinguishable. No knowledge of frontend implementation. |
 | Controller (`controller.js`) | Frontend state, HTTP requests, response processing, errors, events, polling and lifecycle as needed. No JSX rendering. |
 | View (`view.jsx`) | Pure presentation: receive data and callbacks; render UI and forward user events. No direct HTTP requests, endpoint knowledge or business logic. |
+| Style (`style.css`, optional) | Component styles, imported by `view.jsx`. The framework `js/style.css` contains only common styles and framework building blocks. |
 | Contract (`contract.yaml`) | Language-independent description of the public HTTP interface and data structures. |
 | Tests (`contract.test.js`) | Independent black-box tests through the public HTTP interface, using the contract and checking behavior. |
 
 This is a project-specific MVC-inspired division, not a requirement to follow classical MVC terminology. The controller lives on the frontend; the model includes server handlers. Components should not depend on each other's implementation details or on the application composition: everything a component receives from other components comes through its `initialParameters`.
+
+Framework and component frontend modules import framework files through the `@app-framework/...` alias, never through relative paths.
 
 The application frontend entry `main.jsx` (mandatory in every application, always handwritten) is the frontend composition point. It imports component controllers, selects a shell, connects components through `initialParameters` and calls `renderApp()`. A shell is a pure layout component without knowledge of any component.
 
@@ -46,6 +49,8 @@ This is an HTTP command/resource API, not an attempt to conform to REST ideology
 Only GET, POST and DELETE are used for application operations. HEAD and OPTIONS may be handled as HTTP infrastructure. GET responses may be cacheable under HTTP rules; POST is normally not cached (explicit caching is possible under the standard); DELETE responses are not cacheable. For dynamic application data use `Cache-Control: no-store` as the proposed default. Do not confuse HTTP protocol capabilities with the stricter application conventions above.
 
 **Every successful application operation returns HTTP 200 OK**, regardless of method or whether the response has a body. Do not use 201, 202 or 204 as alternative success codes. When a JSON response schema exists, return JSON conforming to it; when no response is specified, return an empty body with status 200. Clients must not blindly parse an empty body as JSON.
+
+Every backend serves `GET /api/health` (200, empty body); the frontend `renderApp()` uses it to check backend availability.
 
 Use HTTP 4xx/5xx for errors. Use a common JSON error object, e.g. `{"code":"INVALID_PATH","message":"Path unavailable"}`. Return successful data directly, without redundant `success`, `ok` or `data` envelopes (unless a field has actual domain meaning). Use `/api/<component>/<endpoint>` to namespace component APIs. JSON requests/responses use `application/json`.
 
@@ -143,11 +148,15 @@ README.md
 
 The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. `APP_COMPONENTS_DIRECTORIES` explicitly supplies one or more component roots; `../apps/Makefile` provides `../apps-components` as its default. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
 
-`app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. `app_frontend(TECHNOLOGY preact COMPONENTS ... [MISSING_COMPONENTS ...])` requires the application `main.jsx` and stops configuration without it. For `index.html`, `vite.config.mjs` and `style.css` the standard Vite setup uses the explicitly supplied file first, then a same-named application file, then the framework file.
+A Manual application lists optional components in `OPTIONAL_COMPONENTS` of both `app_backend()` and `app_frontend()`. An available one is built like a required one; `app_backend()` defines `APP_COMPONENT_<NAME>` as 1 for an available and 0 for a missing optional component, so `main.cpp` wraps its include and registration in `#if APP_COMPONENT_<NAME>`. A missing one is passed to the frontend as a missing component (see below). The application target includes every component directory and its parent component root, so `main.cpp` includes `<component>/model.hpp`.
+
+The backend `main.cpp` defines the default `PORT` constant and passes it to `runApp()`; the third positional CLI argument (`ROOT DIST PORT`) overrides it. An Auto manifest declares it as `port`.
+
+`app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. `app_frontend(TECHNOLOGY preact COMPONENTS ... [OPTIONAL_COMPONENTS ...] [MISSING_COMPONENTS ...] [TITLE ...])` requires the application `main.jsx` and stops configuration without it; `TITLE` (default: the project name) replaces the `index.html` title. For `index.html`, `vite.config.mjs` and `style.css` the standard Vite setup uses the explicitly supplied file first, then a same-named application file, then the framework file.
 
 `main.jsx` imports through Vite aliases: `@app-framework/...` is the framework `js/` directory, `@components/<name>/...` is the directory of each component listed in `COMPONENTS`. A component listed in `MISSING_COMPONENTS` resolves to `missing-component`, so its `Controller` is `null` and `main.jsx` decides what to show instead. Complex layouts are intentionally not predesigned.
 
-An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend` and `components`; the shell is selected in `main.jsx`, not in the manifest. Each component's `component.yaml` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack and the presence of `main.jsx`, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files; it never generates or changes `main.jsx`. An unavailable optional component is omitted from the backend and passed to `app_frontend()` as `MISSING_COMPONENTS`. CMake runs the generator during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
+An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend`, `port` and `components`; the shell is selected in `main.jsx`, not in the manifest. Each component's `component.yaml` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack and the presence of `main.jsx`, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files; it never generates or changes `main.jsx`. An unavailable optional component is omitted from the backend and passed to `app_frontend()` as `MISSING_COMPONENTS`. CMake runs the generator during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
 
 From the repository root:
 
@@ -159,7 +168,7 @@ make -C ../apps test APP=<app>
 make -C ../apps install APP=<app>
 ```
 
-Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>`; its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
+Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>` (`APP_DIR` and `BUILD_DIR` of `../apps/Makefile` select an application outside `../apps`); its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
 
 ## 8. Reference components and scope
 

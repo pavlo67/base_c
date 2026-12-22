@@ -1,4 +1,5 @@
 backend: cpp
 frontend: preact
+port: 8080
 components:
   - viewer

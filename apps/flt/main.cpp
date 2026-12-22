@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <string>
 
+static constexpr int PORT = 8080;
+
 static std::string offDirectoryName;
 
 static void registerFltRoutes(httplib::Server& server, const fs::path& root);
@@ -17,7 +19,7 @@ static std::string timestampedOffDirectoryName();
 
 int main(int argc, char** argv) {
     offDirectoryName = timestampedOffDirectoryName();
-    return runAppWithStartupParameters(argc, argv, "flt", registerFltRoutes, {{"offDirectory", offDirectoryName}});
+    return runAppWithStartupParameters(argc, argv, "flt", PORT, registerFltRoutes, {{"offDirectory", offDirectoryName}});
 }
 
 static void registerFltRoutes(httplib::Server& server, const fs::path& root) {

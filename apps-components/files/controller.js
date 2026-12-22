@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
-import { get } from '../../apps-framework/js/http.js';
-import { MessagesProvider, useMessages } from '../../apps-framework/js/messages.jsx';
+import { get } from '@app-framework/http.js';
+import { MessagesProvider, useMessages } from '@app-framework/messages.jsx';
 import { View } from './view.jsx';
 
 export function Controller({ initialParameters = {} }) {

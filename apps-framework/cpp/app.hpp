@@ -12,6 +12,7 @@ struct AppStartupParameter {
     std::string value;
 };
 
-int runApp(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes);
-int runAppWithStartupParameters(int argc, char** argv, const char* appName, AppRouteRegistrar registerRoutes,
+// defaultPort: the application default; the third positional CLI argument (ROOT DIST PORT) overrides it
+int runApp(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes);
+int runAppWithStartupParameters(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes,
     const std::vector<AppStartupParameter>& startupParameters);

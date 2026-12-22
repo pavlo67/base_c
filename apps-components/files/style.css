@@ -1,0 +1,96 @@
+.nc {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #000080;
+    color: #aaffff;
+    border: 3px double #aaffff;
+    padding: 10px;
+    font: 16px monospace;
+}
+
+.nc__path {
+    position: absolute;
+    top: -.75em;
+    left: 12px;
+    max-width: calc(100% - 24px);
+    padding: 0 4px;
+    background: #000080;
+    color: #aaffff;
+}
+
+.nc__path .path {
+    color: inherit;
+    font: inherit;
+}
+
+.nc table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.nc td,
+.nc th {
+    text-align: left;
+    padding: 5px;
+    vertical-align: top;
+}
+
+.nc tr {
+    cursor: pointer;
+}
+
+.nc tr.selected {
+    background: #00aaaa;
+    color: #000;
+    outline: none;
+}
+
+.nc .openable {
+    color: #ffff00;
+}
+
+.nc tr.selected .openable {
+    color: #5c4400;
+}
+
+.nc .reference-details {
+    white-space: pre-wrap;
+    font-size: .75em;
+    color: #cbd6ff;
+}
+
+.nc tr.selected .reference-details {
+    color: #001f1f;
+}
+
+.references-list {
+    flex: 0 0 var(--references-list-height, 33%);
+    overflow: auto;
+}
+
+.reference-split {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 120px;
+}
+
+.reference-split__divider {
+    height: 3px;
+    flex: 0 0 3px;
+    background: #73809a;
+    cursor: row-resize;
+    touch-action: none;
+}
+
+.reference-details-panel {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: .75em;
+    background: #fff;
+    color: #000;
+}

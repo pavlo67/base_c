@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, it, expect } from 'vitest';
-import { fixture } from '../../apps-framework/js/fixture.js';
-import { client } from '../../apps-framework/js/testing.js';
+import { fixture } from '@app-framework/fixture.js';
+import { client } from '@app-framework/testing.js';
 
 let f, api;
 beforeAll(async () => {

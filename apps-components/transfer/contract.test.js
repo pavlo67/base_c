@@ -1,8 +1,8 @@
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fixture } from '../../apps-framework/js/fixture.js';
-import { post } from '../../apps-framework/js/testing.js';
+import { fixture } from '@app-framework/fixture.js';
+import { post } from '@app-framework/testing.js';
 
 const contract = new URL('./contract.yaml', import.meta.url);
 let f;

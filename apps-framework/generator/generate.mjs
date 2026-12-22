@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const requireFrameworkDependency = createRequire(new URL('../js/package.json', import.meta.url));
 const { parse } = requireFrameworkDependency('yaml');
@@ -104,6 +105,9 @@ function validateManifest(manifest, components, appDirectory) {
     if (manifest.frontend !== 'preact') {
         throw Error(`Unsupported frontend technology: ${manifest.frontend}`);
     }
+    if (!Number.isInteger(manifest.port) || manifest.port < 1 || manifest.port > 65535) {
+        throw Error('port must be an integer 1..65535');
+    }
     if (manifest.shell !== undefined) {
         throw Error('shell is not a manifest field: the application main.jsx selects its shell');
     }
@@ -127,8 +131,9 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, missingC
     const appDirectory = dirname(manifestPath);
     const appName = basename(appDirectory);
     const headers = components.map(component => relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header)));
+    const appHeader = relative(outputDirectory, fileURLToPath(new URL('../cpp/app.hpp', import.meta.url)));
     const registrations = components.map(component => `    ${component.description.backend.cpp.register}(server, root);`).join('\n');
-    const main = `${headers.map(header => `#include \"${header}\"`).join('\n')}\n#include \"../../../apps-framework/cpp/app.hpp\"\n#include <httplib.h>\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
+    const main = `${headers.map(header => `#include \"${header}\"`).join('\n')}\n#include \"${appHeader}\"\n#include <httplib.h>\n\nstatic constexpr int PORT = ${manifest.port};\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", PORT, registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
     const componentNames = components.map(component => component.name).join(' ');
     const explicitDirectories = [...new Set(components.filter(component => component.explicitDirectory)
         .map(component => component.componentRoot))];

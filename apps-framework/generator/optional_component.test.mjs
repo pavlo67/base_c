@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
 const generator = resolve(import.meta.dirname, 'generate.mjs');
-const manifest = 'backend: cpp\nfrontend: preact\ncomponents:\n  - available\n  - name: missing\n    directory: ../external\n    optional: true\n';
+const manifest = 'backend: cpp\nfrontend: preact\nport: 8080\ncomponents:\n  - available\n  - name: missing\n    directory: ../external\n    optional: true\n';
 
 describe('optional application components', () => {
     it('passes an unavailable optional external component to the frontend as missing', () => {

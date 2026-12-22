@@ -1,5 +1,6 @@
 import { h } from 'preact';
-import { Path } from '../../apps-framework/js/path.jsx';
+import { Path } from '@app-framework/path.jsx';
+import './style.css';
 
 export function View({ data, selectedIndex, showingReferences, active, onActivate, onMoveSelection, onSelect,
     referencesListHeight, onReferenceDividerPointerDown, referenceComponents, referenceParameters }) {

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import '@app-style';
 
 const backendCheckIntervalMs = 3000;
+const BACKEND_HEALTH_PATH = '/api/health';
 
 export function renderApp(content) {
     render(
@@ -20,8 +21,8 @@ function App({ children }) {
         let active = true;
         const checkBackend = async () => {
             try {
-                await fetch('/api/', {cache: 'no-store'});
-                if (active) { setBackendAvailable(true); }
+                const response = await fetch(BACKEND_HEALTH_PATH, {cache: 'no-store'});
+                if (active) { setBackendAvailable(response.status === 200); }
             } catch {
                 if (active) { setBackendAvailable(false); }
             }
