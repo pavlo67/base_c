@@ -1,4 +1,5 @@
 #include "lib/server/mongoose/mngs.h"
+#include "lib/server/mongoose/mngs_client.h"
 #include "lib/server/mongoose/component_state_server_http.h"
 #include "lib/gtest_stdout.h"
 
@@ -121,6 +122,43 @@ TEST(Server, HTTPAndWebSocket) {
     EXPECT_NE(wsState.body.find("WS_TEST_KEY"), std::string::npos);
 
     mg_mgr_free(&manager);
+}
+
+// The routes belong to one server run: a duplicate is rejected, a stopped server leaves no routes for the next run.
+TEST(Server, ClearsRoutesAfterStop) {
+    const uint32_t host = ntohl(inet_addr(HOST.c_str()));
+    printf("[RT] register a route and reject its duplicate\n");
+    addServerHTTPHandler(HTTP_METHOD::GET, HTTP_PATH, [](const ServerRequest&, ServerResponse& response) {
+        response.body = "first";
+    });
+    addServerHTTPHandler(HTTP_METHOD::GET, HTTP_PATH, [](const ServerRequest&, ServerResponse& response) {
+        response.body = "duplicate";
+    });
+    {
+        ASSERT_TRUE(startServer(host, PORT));
+        ServerGuard serverGuard;
+        const HttpClientResponse response = sendHttpRequest(HOST, PORT, "GET", HTTP_PATH);
+        ASSERT_EQ(response.status, 200);
+        ASSERT_EQ(response.body, "first");
+    }
+
+    printf("[RT] restart without registrations: the route is gone\n");
+    {
+        ASSERT_TRUE(startServer(host, PORT));
+        ServerGuard serverGuard;
+        const HttpClientResponse response = sendHttpRequest(HOST, PORT, "GET", HTTP_PATH, {}, {}, false);
+        ASSERT_EQ(response.status, 404);
+    }
+
+    printf("[RT] register the route again for a new run\n");
+    addServerHTTPHandler(HTTP_METHOD::GET, HTTP_PATH, [](const ServerRequest&, ServerResponse& response) {
+        response.body = "second";
+    });
+    ASSERT_TRUE(startServer(host, PORT));
+    ServerGuard serverGuard;
+    const HttpClientResponse response = sendHttpRequest(HOST, PORT, "GET", HTTP_PATH);
+    ASSERT_EQ(response.status, 200);
+    ASSERT_EQ(response.body, "second");
 }
 
 TEST(Server, LoadsHTTPConfiguration) {

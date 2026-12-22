@@ -40,6 +40,26 @@ namespace {
         return expected != nullptr && mg_strcmp(actualMethod, mg_str(expected)) == 0;
     }
 
+    // a route belongs to one server run: it is registered before startServer() and cleared after the server stops
+    void clearRoutes() {
+        httpRoutes.clear();
+        webSocketRoutes.clear();
+    }
+
+    bool httpRouteRegistered(HTTP_METHOD method, const std::string& route, bool prefix) {
+        for (const HTTPRoute& registered : httpRoutes) {
+            if (registered.method == method && registered.route == route && registered.prefix_ == prefix) { return true; }
+        }
+        return false;
+    }
+
+    bool webSocketRouteRegistered(const std::string& route) {
+        for (const WebSocketRoute& registered : webSocketRoutes) {
+            if (registered.route == route) { return true; }
+        }
+        return false;
+    }
+
     bool sameRoute(const mg_str& actualUri, const std::string& route) {
         return actualUri.len == route.size() && std::string(actualUri.buf, actualUri.len) == route;
     }
@@ -189,6 +209,7 @@ bool startServer(uint32_t ipV4Host, uint16_t port) {
 
     if (serverStartFailed) {
         std::thread failedThread = std::move(serverThread);
+        clearRoutes();
         lock.unlock();
         failedThread.join();
         fprintf(stdout, "%s ERROR: can't bind to %s:%u\n", ON_START_SERVER.c_str(), host.c_str(), static_cast<unsigned>(port));
@@ -216,7 +237,7 @@ void waitForServerStopped() {
     serverStarted = false;
     serverStartFailed = false;
     serverStopRequested = false;
-
+    clearRoutes();
 }
 
 const std::string ON_ADD_SERVER_HTTP_HANDLER = "[addServerHTTPHandler()]";
@@ -227,26 +248,42 @@ void addServerHTTPHandler(HTTP_METHOD method, const std::string& route, ServerHT
         fprintf(stdout, "%s ERROR: handlers must be added before server start\n", ON_ADD_SERVER_HTTP_HANDLER.c_str());
         return;
     }
+    if (httpRouteRegistered(method, route, false)) {
+        fprintf(stdout, "%s ERROR: route %u %s is already registered\n", ON_ADD_SERVER_HTTP_HANDLER.c_str(),
+                static_cast<unsigned int>(method), route.c_str());
+        return;
+    }
     httpRoutes.push_back({method, route, std::move(callback)});
     printf("added HTTP handler: %u %s\n", static_cast<unsigned int>(method), route.c_str());
 }
 
-const std::string ON_ADD_SERVER_WEBSOCKET_HANDLER = "[addServerWebSocketHandler()]";
+const std::string ON_ADD_SERVER_HTTP_PREFIX_HANDLER = "[addServerHTTPPrefixHandler()]";
 
 void addServerHTTPPrefixHandler(HTTP_METHOD method, const std::string& prefix, ServerHTTPHandler callback) {
     std::lock_guard<std::mutex> lock(serverMutex);
     if (serverThread.joinable()) {
-        fprintf(stdout, "%s ERROR: handlers must be added before server start\n", ON_ADD_SERVER_HTTP_HANDLER.c_str());
+        fprintf(stdout, "%s ERROR: handlers must be added before server start\n", ON_ADD_SERVER_HTTP_PREFIX_HANDLER.c_str());
+        return;
+    }
+    if (httpRouteRegistered(method, prefix, true)) {
+        fprintf(stdout, "%s ERROR: prefix route %u %s is already registered\n", ON_ADD_SERVER_HTTP_PREFIX_HANDLER.c_str(),
+                static_cast<unsigned int>(method), prefix.c_str());
         return;
     }
     httpRoutes.push_back({method, prefix, std::move(callback), true});
     printf("added HTTP prefix handler: %u %s\n", static_cast<unsigned int>(method), prefix.c_str());
 }
 
+const std::string ON_ADD_SERVER_WEBSOCKET_HANDLER = "[addServerWebSocketHandler()]";
+
 void addServerWebSocketHandler(const std::string& route, ServerWebSocketHandler callback) {
     std::lock_guard<std::mutex> lock(serverMutex);
     if (serverThread.joinable()) {
         fprintf(stdout, "%s ERROR: handlers must be added before server start\n", ON_ADD_SERVER_WEBSOCKET_HANDLER.c_str());
+        return;
+    }
+    if (webSocketRouteRegistered(route)) {
+        fprintf(stdout, "%s ERROR: route %s is already registered\n", ON_ADD_SERVER_WEBSOCKET_HANDLER.c_str(), route.c_str());
         return;
     }
     webSocketRoutes.push_back({route, std::move(callback)});
