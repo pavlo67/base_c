@@ -279,3 +279,29 @@ embed {
 .messages__open {
     padding: 6px 8px;
 }
+
+/* dynamic-command-form.jsx */
+
+.dynamic-command {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid #303747;
+}
+
+.dynamic-command__button {
+    min-width: 12em;
+    text-align: left;
+}
+
+.dynamic-command__field input:not([type="checkbox"]) {
+    width: 9em;
+    padding: 6px;
+}
+
+.dynamic-command__details {
+    flex: 1 1 100%;
+    color: #b9c3d6;
+}

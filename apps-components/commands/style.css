@@ -1,0 +1,14 @@
+.commands {
+    display: flex;
+    flex-direction: column;
+}
+
+.commands__result {
+    max-height: 12em;
+    margin: 4px 0 8px;
+    padding: 6px;
+    overflow: auto;
+    background: #0d1018;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

@@ -100,6 +100,21 @@ Endpoint keys consist of HTTP method and component-relative path. `query` descri
 
 OpenAPI may later be generated from these contracts if useful. It is not a source-of-truth requirement. Application source generation is limited to optional composition from `app.yaml`; it does not use contracts as input and does not alter this rule.
 
+## 5a. Dynamic commands
+
+A component whose backend defines its command list at run time declares `dynamic_commands: true` in `contract.yaml`. Its standard endpoints are described in `js/dynamic-commands.yaml`:
+
+- `GET /api/<component>/commands` returns `{base_index, messages}`; a message has `id`, `name`, optional `description` and `fields` (`name`, `type`, optional `optional`) and may carry application-specific attributes. Field type `boolean` is a boolean, `(u)int<bits>` and `float<bits>` are numbers, any other type is a string.
+- `POST /api/<component>/command` with body `{message: {id, <field>: <value>...}}` returns 200 with the command-specific JSON or an empty body; an unknown command or an invalid body is a 4xx error with the standard error object.
+
+The frontend uses `js/dynamic-commands.js` (loading, sending, building a message from entered values) and the view block `js/dynamic-command-form.jsx`; `apps-components/commands` is the generic command list component (`initialParameters.component` names the API namespace). Tests use `dynamicCommandsClient()` and `expectErrorResponse()` from `js/testing.js`.
+
+## 5b. Frontend-only applications
+
+A frontend-only application calls `app_frontend()`, `app_test()` and `app_install()` without `app_backend()` (template `_apps_template/frontend`, Auto manifest `backend: external`); its backend is another running process serving the same origin in production. Its components have an external backend: `component.yaml` declares `backend: external` and the component has no `CMakeLists.txt`; `app_backend()` rejects such a component. `app_install()` installs only `share/<app>`. `app_test(ENVIRONMENT NAME=VALUE...)` registers the contract tests only when `APP_BASE_URL` names a running backend (`make test BASE_URL=...`); tests get it through `externalBase()`.
+
+Every application has the `app_frontend_dev` target (`make dev`): the Vite development server for the frontend sources, which proxies `/api` to `APP_BACKEND_TARGET` (`make dev BACKEND_TARGET=http://host:port DEV_HOST=0.0.0.0`).
+
 ## 6. Testing and validation
 
 - Use Vitest in Node.js for backend black-box contract and behavioral tests. Tests must not import or depend on internal C++ implementation. They should remain usable against a Go implementation of the same API.
@@ -133,7 +148,7 @@ js/                         # shared JavaScript utilities and frontend building 
   testing.js
   vite.config.mjs
   package.json              # shared npm dependencies
-_apps_template/              # copyable Manual and Auto examples
+_apps_template/              # copyable Manual, Auto and frontend-only examples
 <component-root>/            # explicitly supplied application-component roots
   files/CMakeLists.txt
   viewer/CMakeLists.txt
@@ -168,7 +183,7 @@ make -C ../apps test APP=<app>
 make -C ../apps install APP=<app>
 ```
 
-Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>` (`APP_DIR` and `BUILD_DIR` of `../apps/Makefile` select an application outside `../apps`); its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime. A Vite development proxy is not implemented yet.
+Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>` (`APP_DIR` and `BUILD_DIR` of `../apps/Makefile` select an application outside `../apps`); its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime.
 
 ## 8. Reference components and scope
 

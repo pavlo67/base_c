@@ -1,0 +1,4 @@
+# The API namespace is supplied by the application: initialParameters.component in the frontend,
+# APP_API_COMPONENT in the contract tests (app_test(ENVIRONMENT APP_API_COMPONENT=<component>)).
+dynamic_commands: true
+endpoints: {}

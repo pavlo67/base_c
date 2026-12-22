@@ -99,13 +99,14 @@ function normalizeComponent(definition, appDirectory) {
 }
 
 function validateManifest(manifest, components, appDirectory) {
-    if (manifest.backend !== 'cpp') {
+    // external: a frontend-only application whose backend is another running process
+    if (manifest.backend !== 'cpp' && manifest.backend !== 'external') {
         throw Error(`Unsupported backend technology: ${manifest.backend}`);
     }
     if (manifest.frontend !== 'preact') {
         throw Error(`Unsupported frontend technology: ${manifest.frontend}`);
     }
-    if (!Number.isInteger(manifest.port) || manifest.port < 1 || manifest.port > 65535) {
+    if (manifest.backend === 'cpp' && (!Number.isInteger(manifest.port) || manifest.port < 1 || manifest.port > 65535)) {
         throw Error('port must be an integer 1..65535');
     }
     if (manifest.shell !== undefined) {
@@ -118,7 +119,11 @@ function validateManifest(manifest, components, appDirectory) {
         throw Error('at least one component must be available');
     }
     for (const component of components) {
-        if (!component.description.backend?.cpp?.header || !component.description.backend.cpp.register) {
+        if (manifest.backend === 'external') {
+            if (component.description.backend !== 'external') {
+                throw Error(`Component ${component.name} has its own backend: an external backend application cannot compose it`);
+            }
+        } else if (!component.description.backend?.cpp?.header || !component.description.backend.cpp.register) {
             throw Error(`Component ${component.name} has no C++ composition description`);
         }
         if (!component.description.frontend?.controller || !component.description.frontend?.view) {
@@ -130,35 +135,53 @@ function validateManifest(manifest, components, appDirectory) {
 function writeGeneratedFiles(manifestPath, outputDirectory, components, missingComponents, manifest) {
     const appDirectory = dirname(manifestPath);
     const appName = basename(appDirectory);
-    const headers = components.map(component => relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header)));
-    const appHeader = relative(outputDirectory, fileURLToPath(new URL('../cpp/app.hpp', import.meta.url)));
-    const registrations = components.map(component => `    ${component.description.backend.cpp.register}(server, root);`).join('\n');
-    const main = `${headers.map(header => `#include \"${header}\"`).join('\n')}\n#include \"${appHeader}\"\n#include <httplib.h>\n\nstatic constexpr int PORT = ${manifest.port};\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\nint main(int argc, char** argv) {\n    return runApp(argc, argv, \"${appName}\", PORT, registerGeneratedRoutes);\n}\n\nstatic void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
+    const externalBackend = manifest.backend === 'external';
+    const main = externalBackend ? '' : generatedMain(outputDirectory, components, appName, manifest.port);
     const componentNames = components.map(component => component.name).join(' ');
     const explicitDirectories = [...new Set(components.filter(component => component.explicitDirectory)
         .map(component => component.componentRoot))];
     const componentDirectories = explicitDirectories.length
         ? `list(APPEND APP_COMPONENTS_DIRECTORIES ${explicitDirectories.map(directory => `\"${directory}\"`).join(' ')})\nlist(REMOVE_DUPLICATES APP_COMPONENTS_DIRECTORIES)\n\n`
         : '';
-    const cmake = `${componentDirectories}app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${componentNames}\n)\napp_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${componentNames}\n${missingComponents.length ? `    MISSING_COMPONENTS ${missingComponents.join(' ')}\n` : ''})\napp_test()\napp_install()\n`;
+    const backendCmake = externalBackend ? '' : `app_backend(\n    TECHNOLOGY ${manifest.backend}\n    ENTRY \"\${CMAKE_CURRENT_LIST_DIR}/main.cpp\"\n    COMPONENTS ${componentNames}\n)\n`;
+    const cmake = `${componentDirectories}${backendCmake}app_frontend(\n    TECHNOLOGY ${manifest.frontend}\n    COMPONENTS ${componentNames}\n${missingComponents.length ? `    MISSING_COMPONENTS ${missingComponents.join(' ')}\n` : ''})\napp_test()\napp_install()\n`;
     const makeAndInstall = [
         '#!/usr/bin/env bash',
         'set -euo pipefail',
         '',
-        `REPOSITORY_DIR=\"${dirname(dirname(appDirectory))}\"`,
+        `REPOSITORY_DIR=\"${dirname(frameworkDirectory())}\"`,
         `APP=\"${appName}\"`,
+        `APP_DIR=\"${appDirectory}\"`,
         'INSTALL_PREFIX=\"$REPOSITORY_DIR/_build/apps-install/$APP\"',
         'LINK_DIR=\"$HOME/bin\"',
         '',
         "printf 'Parameters:\\n\\tAPP=%s\\n\\tREPOSITORY_DIR=%s\\n\\tINSTALL_PREFIX=%s\\n\\tLINK_DIR=%s\\n\\n' \"$APP\" \"$REPOSITORY_DIR\" \"$INSTALL_PREFIX\" \"$LINK_DIR\"",
         '',
-        'make -C \"$REPOSITORY_DIR/apps\" install APP=\"$APP\" INSTALL_PREFIX=\"$INSTALL_PREFIX\" LINK_DIR=\"$LINK_DIR\"',
+        'make -C \"$REPOSITORY_DIR/apps\" install APP=\"$APP\" APP_DIR=\"$APP_DIR\" INSTALL_PREFIX=\"$INSTALL_PREFIX\" LINK_DIR=\"$LINK_DIR\"',
         ''
     ].join('\n');
-    removeStaleFiles(outputDirectory, new Set(['main.cpp', 'app.cmake']));
-    writeIfChanged(resolve(outputDirectory, 'main.cpp'), main);
+    removeStaleFiles(outputDirectory, new Set(externalBackend ? ['app.cmake'] : ['main.cpp', 'app.cmake']));
+    if (!externalBackend) {
+        writeIfChanged(resolve(outputDirectory, 'main.cpp'), main);
+    }
     writeIfChanged(resolve(outputDirectory, 'app.cmake'), cmake);
     writeExecutableIfChanged(resolve(appDirectory, 'make_and_install'), makeAndInstall);
+}
+
+function generatedMain(outputDirectory, components, appName, port) {
+    const headers = components.map(component => relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header)));
+    const appHeader = relative(outputDirectory, resolve(frameworkDirectory(), 'cpp', 'app.hpp'));
+    const registrations = components.map(component => `    ${component.description.backend.cpp.register}(server, root);`).join('\n');
+    return `${headers.map(header => `#include "${header}"`).join('\n')}\n#include "${appHeader}"\n#include <httplib.h>\n\n`
+        + `static constexpr int PORT = ${port};\n\n`
+        + 'static void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\n'
+        + `int main(int argc, char** argv) {\n    return runApp(argc, argv, "${appName}", PORT, registerGeneratedRoutes);\n}\n\n`
+        + `static void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
+}
+
+// the apps-framework directory: the parent of this generator directory
+function frameworkDirectory() {
+    return resolve(dirname(fileURLToPath(import.meta.url)), '..');
 }
 
 function removeStaleFiles(directory, expectedFiles) {

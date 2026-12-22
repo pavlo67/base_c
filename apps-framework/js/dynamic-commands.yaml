@@ -1,0 +1,48 @@
+# Dynamic commands: the standard endpoints of a component whose contract.yaml declares `dynamic_commands: true`.
+# The backend defines the command list at run time; the frontend builds the command forms from it.
+endpoints:
+  GET /commands:
+    response:
+      type: object
+      properties:
+        base_index: {type: integer, minimum: 0}
+        messages:
+          type: array
+          items: {$ref: '#/$defs/command'}
+      required: [base_index, messages]
+      additionalProperties: false
+      $defs:
+        command:
+          type: object
+          description: additional properties are application-specific command attributes
+          properties:
+            id: {type: integer, minimum: 0}
+            name: {type: string, minLength: 1}
+            description: {type: string}
+            fields:
+              type: array
+              items: {$ref: '#/$defs/field'}
+          required: [id, name]
+        field:
+          type: object
+          description: "type: boolean, (u)int<bits> and float<bits> are numbers, any other type is a string"
+          properties:
+            name: {type: string, minLength: 1}
+            type: {type: string, minLength: 1}
+            optional: {type: boolean}
+          required: [name, type]
+          additionalProperties: false
+  POST /command:
+    body:
+      type: object
+      properties:
+        message:
+          type: object
+          description: id of a listed command and the values of its fields by name
+          properties:
+            id: {type: integer, minimum: 0}
+          required: [id]
+      required: [message]
+      additionalProperties: false
+    # the response is the command-specific JSON or an empty body
+    dynamic_response: true

@@ -2,6 +2,7 @@ include_guard(GLOBAL)
 enable_testing()
 
 get_filename_component(APP_FRAMEWORK_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(APP_BASE_URL "" CACHE STRING "Running backend for the contract tests of a frontend-only application")
 
 function(app_find_component_directory component outputVariable)
     app_find_optional_component_directory("${component}" componentDirectory)
@@ -19,7 +20,8 @@ function(app_find_optional_component_directory component outputVariable)
     set(componentDirectories)
     foreach(componentRoot IN LISTS APP_COMPONENTS_DIRECTORIES)
         get_filename_component(componentDirectory "${componentRoot}/${component}" ABSOLUTE)
-        if(EXISTS "${componentDirectory}/CMakeLists.txt")
+        # a component with an external backend (in another process) has component.yaml without CMakeLists.txt
+        if(EXISTS "${componentDirectory}/CMakeLists.txt" OR EXISTS "${componentDirectory}/component.yaml")
             list(APPEND componentDirectories "${componentDirectory}")
         endif()
     endforeach()
@@ -65,6 +67,9 @@ function(app_backend)
     list(APPEND APP_COMPONENTS ${availableOptionalComponents})
     foreach(component IN LISTS APP_COMPONENTS)
         app_find_component_directory("${component}" componentDirectory)
+        if(NOT EXISTS "${componentDirectory}/CMakeLists.txt")
+            message(FATAL_ERROR "app_backend ERROR: component ${component} has an external backend: list it in app_frontend() only")
+        endif()
         if(NOT TARGET app_component_${component})
             add_subdirectory("${componentDirectory}" "${CMAKE_BINARY_DIR}/components/${component}")
         endif()
@@ -159,14 +164,9 @@ function(app_frontend)
     endforeach()
     string(APPEND componentDirectoriesJson "\n}\n")
     file(CONFIGURE OUTPUT "${componentDirectoriesFile}" CONTENT "${componentDirectoriesJson}" @ONLY)
-    set(frameworkFrontendSources
-        "${APP_FRAMEWORK_DIRECTORY}/js/app.jsx"
-        "${APP_FRAMEWORK_DIRECTORY}/js/http.js"
-        "${APP_FRAMEWORK_DIRECTORY}/js/path.jsx"
-        "${APP_FRAMEWORK_DIRECTORY}/js/messages.jsx"
-        "${APP_FRAMEWORK_DIRECTORY}/js/missing-component/controller.js"
-        "${APP_FRAMEWORK_DIRECTORY}/js/shells/single-panel.jsx"
-        "${APP_FRAMEWORK_DIRECTORY}/js/shells/two-panels.jsx")
+    file(GLOB frameworkFrontendSources CONFIGURE_DEPENDS
+        "${APP_FRAMEWORK_DIRECTORY}/js/*.js" "${APP_FRAMEWORK_DIRECTORY}/js/*.jsx" "${APP_FRAMEWORK_DIRECTORY}/js/*.yaml"
+        "${APP_FRAMEWORK_DIRECTORY}/js/missing-component/*.js" "${APP_FRAMEWORK_DIRECTORY}/js/shells/*.jsx")
     file(READ "${selectedINDEX}" frontendIndex)
     string(REPLACE "src=\"/main.jsx\"" "src=\"/@fs${selectedMAIN}\"" frontendIndex "${frontendIndex}")
     string(REGEX REPLACE "<title>[^<]*</title>" "<title>${APP_TITLE}</title>" frontendIndex "${frontendIndex}")
@@ -193,23 +193,54 @@ function(app_frontend)
         VERBATIM
     )
     add_custom_target(app_frontend ALL DEPENDS "${frontendStamp}")
+    # development server: serves the frontend sources and proxies /api to APP_BACKEND_TARGET
+    set(APP_BACKEND_TARGET "http://127.0.0.1:8080" CACHE STRING "Backend URL for the frontend development server")
+    set(APP_DEV_HOST "127.0.0.1" CACHE STRING "Listening address of the frontend development server")
+    add_custom_target(app_frontend_dev
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "APP_COMPONENT_DIRECTORIES_FILE=${componentDirectoriesFile}"
+            "APP_SOURCE_DIRECTORY=${frontendSource}"
+            "APP_MAIN_FILE=${selectedMAIN}"
+            "APP_INDEX_FILE=${frontendSource}/index.html"
+            "APP_STYLE_FILE=${selectedSTYLE}"
+            "APP_DIST_DIRECTORY=${frontendDist}"
+            "APP_BACKEND_TARGET=${APP_BACKEND_TARGET}"
+            "${APP_NODE_EXECUTABLE}" "${APP_FRAMEWORK_DIRECTORY}/js/node_modules/vite/bin/vite.js"
+            --config "${selectedVITE_CONFIG}" --host "${APP_DEV_HOST}" --strictPort
+        USES_TERMINAL
+        VERBATIM
+    )
     set_property(GLOBAL PROPERTY APP_FRONTEND_DIRECTORY "${frontendDist}")
     set_property(GLOBAL PROPERTY APP_NODE_EXECUTABLE "${APP_NODE_EXECUTABLE}")
     set_property(GLOBAL PROPERTY APP_COMPONENT_DIRECTORIES "${componentDirectories}")
+    set_property(GLOBAL PROPERTY APP_FRONTEND_COMPONENTS "${APP_COMPONENTS}")
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     if(appTarget)
         target_compile_definitions(app_framework PRIVATE APP_FRONTEND_BUILD_DIRECTORY="${frontendDist}")
     endif()
 endfunction()
 
+# A frontend-only application tests its components against the running backend APP_BASE_URL;
+# ENVIRONMENT adds NAME=VALUE pairs to the test environment (e.g. APP_API_COMPONENT=machina).
 function(app_test)
+    cmake_parse_arguments(APP "" "" "ENVIRONMENT" ${ARGN})
     get_property(appTarget GLOBAL PROPERTY APP_FRAMEWORK_TARGET)
     get_property(frontendDist GLOBAL PROPERTY APP_FRONTEND_DIRECTORY)
-    get_property(components GLOBAL PROPERTY APP_FRAMEWORK_COMPONENTS)
     get_property(componentDirectories GLOBAL PROPERTY APP_COMPONENT_DIRECTORIES)
     get_property(nodeExecutable GLOBAL PROPERTY APP_NODE_EXECUTABLE)
-    if(NOT appTarget OR NOT frontendDist OR NOT components OR NOT componentDirectories)
-        message(FATAL_ERROR "app_test ERROR: call app_backend() and app_frontend() first")
+    if(appTarget)
+        get_property(components GLOBAL PROPERTY APP_FRAMEWORK_COMPONENTS)
+        set(backendEnvironment "APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>")
+    else()
+        get_property(components GLOBAL PROPERTY APP_FRONTEND_COMPONENTS)
+        if(NOT APP_BASE_URL)
+            message(STATUS "app_test: APP_BASE_URL is empty, contract tests of ${PROJECT_NAME} are not registered")
+            return()
+        endif()
+        set(backendEnvironment "APP_BASE_URL=${APP_BASE_URL}")
+    endif()
+    if(NOT frontendDist OR NOT components OR NOT componentDirectories)
+        message(FATAL_ERROR "app_test ERROR: call app_frontend() first")
     endif()
     foreach(component IN LISTS components)
         app_find_component_directory("${component}" componentDirectory)
@@ -218,7 +249,7 @@ function(app_test)
                 run --config "${APP_FRAMEWORK_DIRECTORY}/js/vite.config.mjs")
         set_tests_properties("${PROJECT_NAME}_${component}_contract" PROPERTIES
             WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
-            ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};APP_EXECUTABLE=$<TARGET_FILE:${appTarget}>;APP_DIST_DIRECTORY=${frontendDist}")
+            ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};${backendEnvironment};APP_DIST_DIRECTORY=${frontendDist};${APP_ENVIRONMENT}")
     endforeach()
 endfunction()
 
@@ -229,8 +260,13 @@ function(app_install)
     if(NOT APP_TARGET)
         set(APP_TARGET "${defaultTarget}")
     endif()
-    if(NOT APP_TARGET OR NOT frontendDist)
-        message(FATAL_ERROR "app_install ERROR: call app_backend() and app_frontend() first")
+    if(NOT frontendDist)
+        message(FATAL_ERROR "app_install ERROR: call app_frontend() first")
+    endif()
+    if(NOT APP_TARGET)
+        # frontend-only application: only its distribution is installed
+        install(DIRECTORY "${frontendDist}/" DESTINATION "share/${PROJECT_NAME}")
+        return()
     endif()
     if(NOT APP_LINK_NAME)
         set(APP_LINK_NAME "${PROJECT_NAME}")

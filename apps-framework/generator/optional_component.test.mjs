@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -30,6 +30,40 @@ describe('optional application components', () => {
             const result = runGenerator(directory, applicationDirectory);
             expect(result.status).not.toBe(0);
             expect(result.stderr).toContain('Missing application frontend entry');
+        } finally {
+            rmSync(directory, {recursive: true, force: true});
+        }
+    });
+});
+
+describe('frontend-only applications', () => {
+    it('generates only app.cmake without app_backend for an external backend', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'app-generator-'));
+        try {
+            const applicationDirectory = prepareApplication(directory, 'backend: external\nfrontend: preact\ncomponents:\n  - external\n');
+            writeFileSync(join(applicationDirectory, 'main.jsx'), '');
+            mkdirSync(join(directory, 'components', 'external'));
+            writeFileSync(join(directory, 'components', 'external', 'component.yaml'),
+                'backend: external\nfrontend:\n  controller: controller.js\n  view: view.jsx\n');
+            const result = runGenerator(directory, applicationDirectory);
+            expect(result.status, result.stderr).toBe(0);
+            expect(existsSync(join(applicationDirectory, '_generated', 'main.cpp'))).toBe(false);
+            const cmake = readFileSync(join(applicationDirectory, '_generated', 'app.cmake'), 'utf8');
+            expect(cmake).not.toContain('app_backend');
+            expect(cmake).toContain('COMPONENTS external\n');
+        } finally {
+            rmSync(directory, {recursive: true, force: true});
+        }
+    });
+
+    it('rejects a component with its own backend', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'app-generator-'));
+        try {
+            const applicationDirectory = prepareApplication(directory, 'backend: external\nfrontend: preact\ncomponents:\n  - available\n');
+            writeFileSync(join(applicationDirectory, 'main.jsx'), '');
+            const result = runGenerator(directory, applicationDirectory);
+            expect(result.status).not.toBe(0);
+            expect(result.stderr).toContain('has its own backend');
         } finally {
             rmSync(directory, {recursive: true, force: true});
         }

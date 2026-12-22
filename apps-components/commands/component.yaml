@@ -1,0 +1,4 @@
+backend: external
+frontend:
+  controller: controller.js
+  view: view.jsx
