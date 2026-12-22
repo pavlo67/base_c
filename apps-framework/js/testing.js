@@ -31,25 +31,33 @@ export function client(file, base) {
 
     function validate(schema, data) {
         if (!schema) { return; }
-        const validator = ajv.compile(schema);
+        const validator = compileSchema(ajv, contract, schema);
         expect(validator(data), JSON.stringify(validator.errors)).toBe(true);
     }
 }
 
+// body: the request body, validated by the endpoint body schema; undefined for an endpoint without body
 export async function post(file, base, action, body) {
     const contract = parse(readFileSync(file, 'utf8'));
     const spec = contract.endpoints[`POST /${action}`];
     const ajv = new Ajv();
-    const validator = ajv.compile(spec.body);
-    expect(validator(body), JSON.stringify(validator.errors)).toBe(true);
-    const response = await fetch(`${base}/api/${contract.component}/${action}`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body)
-    });
+    const request = {method: 'POST'};
+    if (spec.body) {
+        const validator = compileSchema(ajv, contract, spec.body);
+        expect(validator(body), JSON.stringify(validator.errors)).toBe(true);
+        request.headers = {'Content-Type': 'application/json'};
+        request.body = JSON.stringify(body);
+    } else {
+        expect(body, `POST /${action} has no body`).toBeUndefined();
+    }
+    const response = await fetch(`${base}/api/${contract.component}/${action}`, request);
     expect(response.status).toBe(200);
+    if (!spec.response) {
+        expect(await response.text()).toBe('');
+        return;
+    }
     const data = await response.json();
-    const responseValidator = ajv.compile(spec.response);
+    const responseValidator = compileSchema(ajv, contract, spec.response);
     expect(responseValidator(data), JSON.stringify(responseValidator.errors)).toBe(true);
     return data;
 }
@@ -100,4 +108,9 @@ export function expectErrorResponse(result, status) {
     const error = JSON.parse(result.text);
     expect(typeof error.code).toBe('string');
     expect(typeof error.message).toBe('string');
+}
+
+// compiles an endpoint schema with the contract top-level $defs: $ref "#/$defs/<Name>" resolves to the contract shared types
+function compileSchema(ajv, contract, schema) {
+    return ajv.compile(contract.$defs ? {...schema, $defs: contract.$defs} : schema);
 }
