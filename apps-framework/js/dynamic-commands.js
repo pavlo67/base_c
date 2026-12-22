@@ -20,11 +20,12 @@ export function dynamicFieldKind(type) {
     return NUMBER_TYPE_PATTERN.test(type) ? 'number' : 'text';
 }
 
-// values: {fieldName: string} as entered; an optional field without a value is omitted
+// values: {fieldName: string} as entered; an optional field without a value is omitted, a field with
+// values (labels of 0..N-1) defaults to 0
 export function dynamicCommandMessage(command, values) {
     const message = {id: command.id};
     for (const field of command.fields || []) {
-        const value = values[field.name];
+        const value = values[field.name] ?? (field.values ? '0' : undefined);
         if (field.optional && (value === undefined || value === '')) {
             continue;
         }

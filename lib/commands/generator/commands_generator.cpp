@@ -31,6 +31,7 @@ namespace {
         const std::map<std::string, uint8_t>& routes, generated_commands_t& generated);
     bool readFields(const commands_source_t& source, Json::ArrayIndex messageIndex, const Json::Value& fields,
         std::ostringstream& body);
+    bool fieldValuesValid(const Json::Value& field);
     std::string jsonValue(const Json::Value& value);
     void printMessageError(const commands_source_t& source, Json::ArrayIndex messageIndex, const std::string& text,
         const Json::Value& value);
@@ -248,11 +249,28 @@ namespace {
                 printFieldError(source, messageIndex, fieldIndex, "unsupported field 'type'", field["type"]);
                 return false;
             }
+            if (field.isMember("values") && !fieldValuesValid(field)) {
+                printFieldError(source, messageIndex, fieldIndex,
+                    "field 'values' must be a non-empty array of non-empty strings of an integer field", field["values"]);
+                return false;
+            }
             if (fieldIndex != 0) { body << ", "; }
             body << "{FieldType::" << field["type"].asString() << ", \"" << escapeCpp(field["name"].asString()) << "\", "
                  << (field.get("optional", false).asBool() ? 1 : 0) << ", 0}";
         }
         if (fields.size() < 16) { body << ", {FieldType::none, \"\", 0, 0}"; }
+        return true;
+    }
+
+    // values: the labels of the integer field values 0..N-1 (the client shows them as a list)
+    bool fieldValuesValid(const Json::Value& field) {
+        const std::string type = field["type"].asString();
+        const bool integer = type.rfind("uint", 0) == 0 || type.rfind("int", 0) == 0;
+        const Json::Value& values = field["values"];
+        if (!integer || !values.isArray() || values.empty()) { return false; }
+        for (const auto& value : values) {
+            if (!value.isString() || value.asString().empty()) { return false; }
+        }
         return true;
     }
 

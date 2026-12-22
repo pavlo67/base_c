@@ -86,6 +86,12 @@ add_library(lib_commands_generator
 target_link_libraries(lib_commands_generator PUBLIC ${BASE_JSONCPP_TARGET})
 target_include_directories(lib_commands_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
+add_executable(commands_generator_test commands/generator/commands_generator_test.cpp)
+target_link_libraries(commands_generator_test PRIVATE lib_commands_generator GTest::gtest_main)
+set_target_properties(commands_generator_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_test>")
+add_test(NAME commands_generator_test COMMAND commands_generator_test)
+set_tests_properties(commands_generator_test PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
 # lib_http_interface, lib_http_interface_generator ------------------------------------
 
 add_library(lib_http_interface

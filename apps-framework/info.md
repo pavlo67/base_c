@@ -104,7 +104,7 @@ OpenAPI may later be generated from these contracts if useful. It is not a sourc
 
 A component whose backend defines its command list at run time declares `dynamic_commands: true` in `contract.yaml`. Its standard endpoints are described in `js/dynamic-commands.yaml`:
 
-- `GET /api/<component>/commands` returns `{base_index, messages}`; a message has `id`, `name`, optional `description` and `fields` (`name`, `type`, optional `optional`) and may carry application-specific attributes. Field type `boolean` is a boolean, `(u)int<bits>` and `float<bits>` are numbers, any other type is a string.
+- `GET /api/<component>/commands` returns `{base_index, messages}`; a message has `id`, `name`, optional `description` and `fields` (`name`, `type`, optional `optional` and `values`) and may carry application-specific attributes. Field type `boolean` is a boolean, `(u)int<bits>` and `float<bits>` are numbers, any other type is a string. `values` of an integer field are the labels of its values 0..N-1: the form shows them as a list (hidden for one value) and sends 0 by default.
 - `POST /api/<component>/command` with body `{message: {id, <field>: <value>...}}` returns 200 with the command-specific JSON or an empty body; an unknown command or an invalid body is a 4xx error with the standard error object.
 
 The frontend uses `js/dynamic-commands.js` (loading, sending, building a message from entered values) and the view block `js/dynamic-command-form.jsx`; `apps-components/commands` is the generic command list component (`initialParameters.component` names the API namespace). Tests use `dynamicCommandsClient()` and `expectErrorResponse()` from `js/testing.js`.

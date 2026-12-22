@@ -30,6 +30,11 @@ endpoints:
             name: {type: string, minLength: 1}
             type: {type: string, minLength: 1}
             optional: {type: boolean}
+            values:
+              description: labels of the integer field values 0..N-1; the form lists them when there are more than one
+              type: array
+              items: {type: string, minLength: 1}
+              minItems: 1
           required: [name, type]
           additionalProperties: false
   POST /command:
