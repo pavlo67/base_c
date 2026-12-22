@@ -25,7 +25,7 @@ main.two-panels-main {
 button,
 input {
     font: inherit;
-    padding: 8px;
+    padding: 4px 8px;
     color: inherit;
     background: #303747;
     border: 1px solid #73809a;
@@ -282,9 +282,10 @@ embed {
 
 /* dynamic-command-form.jsx */
 
+/* one row: button, fields, details; a narrow row hides the details, then the fields */
 .dynamic-command {
+    container-type: inline-size;
     display: flex;
-    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
     padding: 6px 0;
@@ -292,16 +293,39 @@ embed {
 }
 
 .dynamic-command__button {
+    flex: 0 0 auto;
     min-width: 12em;
     text-align: left;
 }
 
+.dynamic-command__field {
+    flex: 0 1 9em;
+    min-width: 4em;
+    white-space: nowrap;
+}
+
 .dynamic-command__field input:not([type="checkbox"]) {
-    width: 9em;
-    padding: 6px;
+    width: 100%;
+    padding: 3px 6px;
 }
 
 .dynamic-command__details {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
     color: #b9c3d6;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@container (max-width: 38em) {
+    .dynamic-command__details {
+        display: none;
+    }
+}
+
+@container (max-width: 22em) {
+    .dynamic-command__field {
+        display: none;
+    }
 }

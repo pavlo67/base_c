@@ -216,7 +216,12 @@ bool startServer(uint32_t ipV4Host, uint16_t port) {
         return false;
     }
 
-    fprintf(stdout, "started on http://%s:%u\n", host.c_str(), static_cast<unsigned>(port));
+    // a wildcard address is not openable in a browser (it blocks requests to 0.0.0.0): the loopback one is printed
+    if (ipV4Host == 0) {
+        fprintf(stdout, "started on http://127.0.0.1:%u (listening on %s)\n", static_cast<unsigned>(port), host.c_str());
+    } else {
+        fprintf(stdout, "started on http://%s:%u\n", host.c_str(), static_cast<unsigned>(port));
+    }
     return true;
 }
 
