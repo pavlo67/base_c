@@ -22,7 +22,6 @@ main.two-panels-main {
     padding: 0;
 }
 
-button,
 input {
     font: inherit;
     padding: 4px 8px;
@@ -31,12 +30,31 @@ input {
     border: 1px solid #73809a;
 }
 
-button:disabled {
+/* a light button with a dark shadow; zero specificity (:where), so that any class styles a button its own way */
+:where(button) {
+    font: inherit;
+    padding: 4px 8px;
+    color: #151922;
+    background: #d9dee7;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    box-shadow: 0 2px 4px #000c;
+}
+
+:where(button:disabled) {
     opacity: .4;
 }
 
-button:not(:disabled) {
+:where(button:not(:disabled)) {
     cursor: pointer;
+}
+
+:where(button:not(:disabled):hover) {
+    background: #eef1f6;
+}
+
+:where(button:not(:disabled):active) {
+    box-shadow: inset 0 1px 3px #000c;
 }
 
 header {
@@ -89,6 +107,7 @@ embed {
     font: inherit;
     text-align: left;
     white-space: nowrap;
+    box-shadow: none;
 }
 
 .path__full {
@@ -113,6 +132,7 @@ embed {
     color: inherit;
     font-size: 18px;
     line-height: 18px;
+    box-shadow: none;
 }
 
 /* shells/two-panels.jsx */
@@ -128,7 +148,7 @@ embed {
     min-width: 0;
     height: 100%;
     padding: 8px;
-    overflow-y: auto;
+    overflow: auto;
     border: 1px solid #000;
 }
 
@@ -217,6 +237,7 @@ embed {
     color: #fff;
     font-size: 20px;
     line-height: 20px;
+    box-shadow: none;
 }
 
 .messages__list {
@@ -282,12 +303,12 @@ embed {
 
 /* dynamic-command-form.jsx */
 
-/* one row: button, fields, details; a narrow row hides the details, then the fields */
+/* one row: button, fields, details; a row wider than its container goes beyond its right edge (the container scrolls) */
 .dynamic-command {
-    container-type: inline-size;
     display: flex;
     gap: 6px;
     align-items: center;
+    min-width: max-content;
     padding: 6px 0;
     border-bottom: 1px solid #303747;
 }
@@ -299,33 +320,17 @@ embed {
 }
 
 .dynamic-command__field {
-    flex: 0 1 9em;
-    min-width: 4em;
+    flex: 0 0 auto;
     white-space: nowrap;
 }
 
 .dynamic-command__field input:not([type="checkbox"]) {
-    width: 100%;
+    width: 9em;
     padding: 3px 6px;
 }
 
 .dynamic-command__details {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
+    flex: 0 0 auto;
     color: #b9c3d6;
     white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-@container (max-width: 38em) {
-    .dynamic-command__details {
-        display: none;
-    }
-}
-
-@container (max-width: 22em) {
-    .dynamic-command__field {
-        display: none;
-    }
 }

@@ -50,7 +50,7 @@ Only GET, POST and DELETE are used for application operations. HEAD and OPTIONS 
 
 **Every successful application operation returns HTTP 200 OK**, regardless of method or whether the response has a body. Do not use 201, 202 or 204 as alternative success codes. When a JSON response schema exists, return JSON conforming to it; when no response is specified, return an empty body with status 200. Clients must not blindly parse an empty body as JSON.
 
-Every backend serves `GET /api/health` (200, empty body); the frontend `renderApp()` uses it to check backend availability.
+Every backend serves `GET /api/health` (200, empty body); the frontend `renderApp()` uses it to check backend availability. `renderApp()` shows a warning while the backend is unavailable and counts the backend sessions: `useBackendSession()` (`js/app.jsx`) returns a number incremented each time the backend becomes available again; a component that holds backend state lists it in the dependencies of its loading effect, so it reloads automatically after a backend restart.
 
 Use HTTP 4xx/5xx for errors. Use a common JSON error object, e.g. `{"code":"INVALID_PATH","message":"Path unavailable"}`. Return successful data directly, without redundant `success`, `ok` or `data` envelopes (unless a field has actual domain meaning). Use `/api/<component>/<endpoint>` to namespace component APIs. JSON requests/responses use `application/json`.
 
