@@ -1,13 +1,23 @@
 #include "component_state_server_http.h"
 
-
 #include <cstdio>
+#include <memory>
 #include <utility>
 
 #include "lib/server/server.h"
 
 namespace {
     constexpr const char* ON_LOAD = "[ComponentStateServerHTTP.load()]";
+}
+
+bool startServerHTTPComponent(const ComponentSpec& spec, Components& components) {
+    constexpr const char* onStart = "[startServerHTTPComponent()]";
+    std::string section;
+    if (!specSection(spec, "main", section)) {
+        return false;
+    }
+    auto state = std::make_unique<ComponentStateServerHTTP>(section);
+    return loadAndJoinComponentState(spec, components, components.own(std::move(state)), onStart);
 }
 
 ComponentStateServerHTTP::ComponentStateServerHTTP(std::string section) : section_(std::move(section)) {}

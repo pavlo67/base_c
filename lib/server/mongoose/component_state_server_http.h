@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "lib/components/components.h"
 #include "lib/config/config_component.h"
 
 class ComponentStateServerHTTP final : public ComponentState {
@@ -27,5 +28,8 @@ private:
     uint16_t port_ = 0;
     bool loaded_ = false;
 };
+
+// sections: main.
+bool startServerHTTPComponent(const ComponentSpec& spec, Components& components);
 
 #endif // BASE_MONGOOSE_COMPONENT_STATE_SERVER_HTTP_H

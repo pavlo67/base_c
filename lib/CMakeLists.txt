@@ -37,6 +37,7 @@ target_include_directories(lib_server_http_mngs PUBLIC ${CMAKE_SOURCE_DIR})
 
 add_executable(server_http_mngs_test
         server/mongoose/mngs_test.cpp
+        components/components.cpp
         config/config.cpp
         filelib.cpp
         server/server.cpp
