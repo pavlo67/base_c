@@ -3,6 +3,48 @@
 #include "json.h"
 
 #include <filesystem>
+#include <cstdlib>
+#include <memory>
+#include <string_view>
+#include <unistd.h>
+
+JlistResult jlistNext(FILE* stream, Json::Value& value, bool header) {
+    char* buffer = nullptr;
+    size_t capacity = 0;
+    auto length = getline(&buffer, &capacity, stream);
+    std::unique_ptr<char, decltype(&free)> storage(buffer, free);
+    if (ferror(stream)) { return JlistResult::error; }
+    if (length < 0) { return feof(stream) ? JlistResult::end : JlistResult::error; }
+    const std::string prefix = header ? J_HEADER_KEY + J_KEY_DELIMITER : "";
+    Json::CharReaderBuilder builder;
+    Json::CharReaderBuilder::strictMode(&builder.settings_);
+    builder["strictRoot"] = false;
+    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    if (buffer[length - 1] == '\n' && std::string_view(buffer, length).substr(0, prefix.size()) == prefix &&
+        reader->parse(buffer + prefix.size(), buffer + length, &value, nullptr)) {
+        return JlistResult::record;
+    }
+    return fgetc(stream) == EOF && feof(stream) && !ferror(stream) ? JlistResult::brokenTail : JlistResult::error;
+}
+
+bool jlistAppend(FILE* stream, const Json::Value& value, bool header) {
+    Json::FastWriter writer;
+    std::string line = (header ? J_HEADER_KEY + J_KEY_DELIMITER : "") + writer.write(value);
+    return fwrite(line.data(), 1, line.size(), stream) == line.size();
+}
+
+long jlistPosition(FILE* stream) {
+    return ftell(stream);
+}
+
+bool jlistTruncate(FILE* stream, long offset) {
+    return offset >= 0 && fseek(stream, 0, SEEK_END) == 0 && ftell(stream) >= offset &&
+        fseek(stream, offset, SEEK_SET) == 0 && ftruncate(fileno(stream), offset) == 0;
+}
+
+bool jlistFlush(FILE* stream) {
+    return fflush(stream) == 0 && !ferror(stream);
+}
 
 const std::string ON_JLIST_WRITE = "[jlistWrite()]";
 
