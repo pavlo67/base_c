@@ -16,7 +16,7 @@ This repository is a draft reusable framework for small, component-oriented appl
 | Model (`model.cpp`, optional `model.hpp`) | Backend domain logic and HTTP handlers. Keep transport and domain logic distinguishable. No knowledge of frontend implementation. |
 | Controller (`controller.js`) | Frontend state, HTTP requests, response processing, errors, events, polling and lifecycle as needed. No JSX rendering. |
 | View (`view.jsx`) | Pure presentation: receive data and callbacks; render UI and forward user events. No direct HTTP requests, endpoint knowledge or business logic. |
-| Style (`style.css`, optional) | Component styles, imported by `view.jsx`. The framework `js/style.css` contains only common styles and framework building blocks. |
+| Style (`style.css`, optional) | Component styles, imported by `view.jsx`. The framework `js/style.css` contains only common styles and framework building blocks (e.g. `.shared-toolbar`: a container whose components, each with a `<section>` root, put their `<header>`s into one shared first row followed by the group gap `--group-gap`). |
 | Contract (`contract.yaml`) | Language-independent description of the public HTTP interface and data structures. |
 | Tests (`contract.test.js`) | Independent black-box tests through the public HTTP interface, using the contract and checking behavior. |
 

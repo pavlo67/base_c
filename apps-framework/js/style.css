@@ -3,6 +3,35 @@
     vertical-align: top;
 }
 
+:root {
+    /* the vertical gap between groups (e.g. of commands) */
+    --group-gap: 14px;
+}
+
+/* a container of components (each with a <section> root): their <header>s share the first row, followed by the
+   group gap; the rest of each component goes below at full width, in the order of the components */
+.shared-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    column-gap: 6px;
+}
+
+.shared-toolbar > section {
+    display: contents;
+}
+
+.shared-toolbar > section > * {
+    order: 1;
+    flex-basis: 100%;
+}
+
+.shared-toolbar > section > header {
+    order: 0;
+    flex-basis: auto;
+    margin-bottom: var(--group-gap);
+}
+
 body {
     margin: 0;
     background: #151922;
