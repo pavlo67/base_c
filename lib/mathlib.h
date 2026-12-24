@@ -30,6 +30,16 @@ inline uint64_t withBitField64(uint64_t value, unsigned offset, unsigned width, 
     return (value & ~(mask << offset)) | ((field & mask) << offset);
 }
 
+// a smooth ramp 0..1 of t in 0..1 (clamped): (1 - cos(pi t)) / 2, its rate is zero at both ends
+inline double cosineRamp(double t) {
+    return (1.0 - std::cos(M_PI * std::clamp(t, 0.0, 1.0))) / 2.0;
+}
+
+// the rate of cosineRamp() by t: pi / 2 sin(pi t), zero outside 0..1
+inline double cosineRampRate(double t) {
+    return t <= 0.0 || t >= 1.0 ? 0.0 : M_PI / 2.0 * std::sin(M_PI * t);
+}
+
 inline bool isFinitePositive(double value) {
     return std::isfinite(value) && value > 0.0;
 }
