@@ -63,6 +63,40 @@ inline float quantileOfUnsortedFloats(std::vector<float>& values, float q) {
     return values[index];
 }
 
+// the least squares line y = a + b * x of the points: the RMS of the residuals; false with fewer than 2 points or equal xs
+inline bool linearFitRms(const std::vector<double>& xs, const std::vector<double>& ys, double& rms) {
+    rms = 0.0;
+    const size_t cnt = xs.size();
+    if (cnt < 2 || ys.size() != cnt) {
+        return false;
+    }
+    double xMean = 0.0;
+    double yMean = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+        xMean += xs[i];
+        yMean += ys[i];
+    }
+    xMean /= double(cnt);
+    yMean /= double(cnt);
+    double xx = 0.0;
+    double xy = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+        xx += (xs[i] - xMean) * (xs[i] - xMean);
+        xy += (xs[i] - xMean) * (ys[i] - yMean);
+    }
+    if (xx <= 0.0) {
+        return false;
+    }
+    const double slope = xy / xx;
+    double residualSum = 0.0;
+    for (size_t i = 0; i < cnt; ++i) {
+        const double residual = ys[i] - (yMean + slope * (xs[i] - xMean));
+        residualSum += residual * residual;
+    }
+    rms = std::sqrt(residualSum / double(cnt));
+    return true;
+}
+
 // Theil-Sen estimator: the median of the slopes between all point pairs with different x, robust to outliers;
 // false without such pairs
 inline bool theilSenSlope(const std::vector<double>& xs, const std::vector<double>& ys, double& slope) {
