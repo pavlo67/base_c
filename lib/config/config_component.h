@@ -1,6 +1,7 @@
 #ifndef BASE_CONFIG_SECTION_H
 #define BASE_CONFIG_SECTION_H
 
+#include <cmath>
 #include <functional>
 #include <cstdio>
 #include <initializer_list>
@@ -23,6 +24,32 @@ inline bool configSectionHasRequiredKeys(const YAML::Node& section, const std::s
             printf("%s ERROR: %s.%s is required\n", context, sectionName.c_str(), key);
             return false;
         }
+    }
+    return true;
+}
+
+// section[key] as an int in [low, high]: false with an error message if it's out of the range
+inline bool configSectionIntInRange(const YAML::Node& section, const std::string& sectionName, const char* key, int low,
+        int high, const char* context, int& value) {
+    value = section[key].as<int>();
+    if (value < low || value > high) {
+        printf("%s ERROR: %s.%s=%d must be in [%d, %d]\n", context, sectionName.c_str(), key, value, low, high);
+        return false;
+    }
+    return true;
+}
+
+// section[key] as a finite float in the range from low to high, each bound included or not (an infinite bound is
+// no bound): false with an error message if it's out of the range
+inline bool configSectionFloatInRange(const YAML::Node& section, const std::string& sectionName, const char* key,
+        float low, bool lowIncluded, float high, bool highIncluded, const char* context, float& value) {
+    value = section[key].as<float>();
+    const bool lowOk = lowIncluded ? value >= low : value > low;
+    const bool highOk = highIncluded ? value <= high : value < high;
+    if (!std::isfinite(value) || !lowOk || !highOk) {
+        printf("%s ERROR: %s.%s=%g must be in %c%g, %g%c\n", context, sectionName.c_str(), key, value,
+            lowIncluded ? '[' : '(', low, high, highIncluded ? ']' : ')');
+        return false;
     }
     return true;
 }
