@@ -23,6 +23,8 @@ bool        isNameUsed(const std::string& name, const std::vector<std::filesyste
 std::string safePathPart(std::string s);
 bool        isPathInside(const std::filesystem::path& path, const std::filesystem::path& base);
 std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, const std::string& component);
+// the part of path from its last component that starts with prefix (e.g. dataset_avis/_golden/... for "dataset"); empty if none
+std::filesystem::path pathFromLastComponentWithPrefix(const std::filesystem::path& path, const std::string& prefix);
 bool        findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
             std::filesystem::path& directory);
 

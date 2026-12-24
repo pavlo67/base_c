@@ -177,3 +177,16 @@ std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, 
     }
     return found ? current : after;
 }
+
+std::filesystem::path pathFromLastComponentWithPrefix(const std::filesystem::path& path, const std::string& prefix) {
+    std::filesystem::path current;
+    bool found = false;
+    for (const std::filesystem::path& part : path.lexically_normal().relative_path()) {
+        if (!prefix.empty() && part.string().starts_with(prefix)) {
+            current.clear();
+            found = true;
+        }
+        current /= part;
+    }
+    return found ? current : std::filesystem::path();
+}
