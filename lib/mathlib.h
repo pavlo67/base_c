@@ -44,6 +44,11 @@ inline bool isFinitePositive(double value) {
     return std::isfinite(value) && value > 0.0;
 }
 
+// part of whole in percents, 0 for whole == 0
+inline double percentOfCnt(uint64_t part, uint64_t whole) {
+    return whole == 0 ? 0.0 : 100.0 * double(part) / double(whole);
+}
+
 // q-quantile (0..1, nearest rank) of ascending values; 0 for none
 inline double quantileOfSorted(const std::vector<double>& sorted, double q) {
     if (sorted.empty()) {
