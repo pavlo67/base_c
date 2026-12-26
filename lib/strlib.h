@@ -38,6 +38,10 @@ std::string formatIntRuns(const std::vector<int>& values);
 std::string shellQuote(const std::string& text);
 // "<part> (<percent of whole>%)", 0% for whole == 0
 std::string formatCountPercent(uint64_t part, uint64_t whole);
+// lower-case hex of size bytes
+std::string hexOfBytes(const uint8_t* data, size_t size);
+// exactly 2 * size hex digits (any case) into size bytes
+bool        bytesOfHex(std::string_view hex, uint8_t* data, size_t size);
 
 
 

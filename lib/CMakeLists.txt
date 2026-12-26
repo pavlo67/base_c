@@ -109,3 +109,22 @@ else()
     target_link_libraries(lib_http_interface_generator PUBLIC yaml-cpp)
 endif()
 target_include_directories(lib_http_interface_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+# lib_storage: SQLite, BLAKE3, UUID v7, file stat and volumes ------------------------
+
+add_library(lib_storage
+        filelib.cpp
+        hashlib.cpp
+        pathlib.cpp
+        sqlitelib.cpp
+        strlib.cpp
+        uuidlib.cpp
+        volumelib.cpp
+)
+target_link_libraries(lib_storage PUBLIC ${BASE_SQLITE3_TARGET} blake3)
+target_include_directories(lib_storage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+add_executable(storage_lib_test storage_lib_test.cpp)
+target_link_libraries(storage_lib_test PRIVATE lib_storage GTest::gtest_main)
+set_target_properties(storage_lib_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_test>")
+add_test(NAME storage_lib_test COMMAND storage_lib_test)

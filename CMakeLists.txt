@@ -69,6 +69,28 @@ if(NOT PT_ROOT)
 
 endif()
 
+# data-annex dependencies (for both the standalone and the root builds)
+
+find_package(SQLite3 REQUIRED)
+if(TARGET SQLite3::SQLite3)
+    set(BASE_SQLITE3_TARGET SQLite3::SQLite3)
+else()
+    set(BASE_SQLITE3_TARGET SQLite::SQLite3)
+endif()
+
+enable_language(C)  # BLAKE3 is a C library with C compile features
+if(NOT TARGET blake3)
+    include(FetchContent)
+    set(BLAKE3_USE_TBB OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+            blake3
+            GIT_REPOSITORY https://github.com/BLAKE3-team/BLAKE3.git
+            GIT_TAG 1.8.2
+            SOURCE_SUBDIR c
+    )
+    FetchContent_MakeAvailable(blake3)
+endif()
+
 include("${CMAKE_CURRENT_SOURCE_DIR}/platform.cmake")
 
 if(SYSTEM STREQUAL "RPI4")
@@ -102,3 +124,4 @@ include_directories(./)
 add_subdirectory(hardware/)
 add_subdirectory(lib/)
 add_subdirectory(os/)
+add_subdirectory(data-annex/)

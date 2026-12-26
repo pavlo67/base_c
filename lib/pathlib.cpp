@@ -190,3 +190,17 @@ std::filesystem::path pathFromLastComponentWithPrefix(const std::filesystem::pat
     }
     return found ? current : std::filesystem::path();
 }
+
+bool isCleanRelativePath(std::string_view path) {
+    if (path.empty() || path.front() == '/' || path.back() == '/') { return false; }
+    size_t start = 0;
+    while (start <= path.size()) {
+        size_t end = path.find('/', start);
+        if (end == std::string_view::npos) { end = path.size(); }
+        const std::string_view component = path.substr(start, end - start);
+        if (component.empty() || component == "." || component == "..") { return false; }
+        if (component.find('\0') != std::string_view::npos) { return false; }
+        start = end + 1;
+    }
+    return true;
+}

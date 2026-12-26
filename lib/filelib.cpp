@@ -6,6 +6,9 @@
 #include <cerrno>
 #include <fstream>
 #include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -758,4 +761,124 @@ bool uniqueTimestampedPath(const std::filesystem::path& filepath, const std::str
         filepath.c_str());
     uniquePath.clear();
     return false;
+}
+
+bool renameNoReplace(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath, bool& exists) {
+    constexpr const char* context = "[renameNoReplace()]";
+    exists = false;
+    if (renameat2(AT_FDCWD, srcPath.c_str(), AT_FDCWD, dstPath.c_str(), RENAME_NOREPLACE) == 0) { return true; }
+    if (errno == EEXIST) {
+        exists = true;
+        printf("%s ERROR: %s exists already\n", context, dstPath.c_str());
+        return false;
+    }
+    if (errno != EINVAL && errno != ENOSYS) {
+        printf("%s ERROR: %s -> %s: %s\n", context, srcPath.c_str(), dstPath.c_str(), strerror(errno));
+        return false;
+    }
+    // the filesystem has no RENAME_NOREPLACE: a hard link fails on an existing target
+    if (link(srcPath.c_str(), dstPath.c_str()) == 0) {
+        if (unlink(srcPath.c_str()) != 0) {
+            printf("%s ERROR: %s is linked as %s, but not unlinked: %s\n", context, srcPath.c_str(), dstPath.c_str(),
+                strerror(errno));
+            return false;
+        }
+        return true;
+    }
+    if (errno == EEXIST) {
+        exists = true;
+        printf("%s ERROR: %s exists already\n", context, dstPath.c_str());
+        return false;
+    }
+    // no hard links either (FAT): check, then rename
+    struct stat st{};
+    if (lstat(dstPath.c_str(), &st) == 0) {
+        exists = true;
+        printf("%s ERROR: %s exists already\n", context, dstPath.c_str());
+        return false;
+    }
+    if (rename(srcPath.c_str(), dstPath.c_str()) != 0) {
+        printf("%s ERROR: %s -> %s: %s\n", context, srcPath.c_str(), dstPath.c_str(), strerror(errno));
+        return false;
+    }
+    return true;
+}
+
+bool copyFileSynced(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath) {
+    constexpr const char* context = "[copyFileSynced()]";
+    const int src = open(srcPath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (src < 0) {
+        printf("%s ERROR: cannot open %s: %s\n", context, srcPath.c_str(), strerror(errno));
+        return false;
+    }
+    struct stat st{};
+    if (fstat(src, &st) != 0) {
+        printf("%s ERROR: cannot stat %s: %s\n", context, srcPath.c_str(), strerror(errno));
+        close(src);
+        return false;
+    }
+    const int dst = open(dstPath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, st.st_mode & 0777);
+    if (dst < 0) {
+        printf("%s ERROR: cannot create %s: %s\n", context, dstPath.c_str(), strerror(errno));
+        close(src);
+        return false;
+    }
+    std::vector<char> buffer(1 << 20);
+    bool ok = true;
+    unsigned long long copied = 0;
+    while (ok) {
+        const ssize_t got = read(src, buffer.data(), buffer.size());
+        if (got < 0 && errno == EINTR) { continue; }
+        if (got < 0) {
+            printf("%s ERROR: cannot read %s at byte %llu: %s\n", context, srcPath.c_str(), copied, strerror(errno));
+            ok = false;
+            break;
+        }
+        if (got == 0) { break; }
+        ssize_t written = 0;
+        while (written < got) {
+            const ssize_t put = write(dst, buffer.data() + written, size_t(got - written));
+            if (put < 0 && errno == EINTR) { continue; }
+            if (put < 0) {
+                printf("%s ERROR: cannot write %s at byte %llu: %s\n", context, dstPath.c_str(), copied,
+                    strerror(errno));
+                ok = false;
+                break;
+            }
+            written += put;
+        }
+        copied += (unsigned long long)got;
+    }
+    const struct timespec times[2] = {st.st_atim, st.st_mtim};
+    if (ok && futimens(dst, times) != 0) {
+        printf("%s ERROR: cannot set the times of %s: %s\n", context, dstPath.c_str(), strerror(errno));
+        ok = false;
+    }
+    if (ok && fsync(dst) != 0) {
+        printf("%s ERROR: cannot sync %s: %s\n", context, dstPath.c_str(), strerror(errno));
+        ok = false;
+    }
+    close(src);
+    if (close(dst) != 0 && ok) {
+        printf("%s ERROR: cannot close %s: %s\n", context, dstPath.c_str(), strerror(errno));
+        ok = false;
+    }
+    if (!ok) {
+        unlink(dstPath.c_str());
+        return false;
+    }
+    return syncDirectory(dstPath.parent_path());
+}
+
+bool syncDirectory(const std::filesystem::path& directory) {
+    constexpr const char* context = "[syncDirectory()]";
+    const int fd = open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) {
+        printf("%s ERROR: cannot open %s: %s\n", context, directory.c_str(), strerror(errno));
+        return false;
+    }
+    const bool ok = fsync(fd) == 0 || errno == EINVAL;  // some filesystems do not sync directories
+    if (!ok) { printf("%s ERROR: cannot sync %s: %s\n", context, directory.c_str(), strerror(errno)); }
+    close(fd);
+    return ok;
 }

@@ -16,6 +16,7 @@ inline constexpr const char* UNDONE_FILE_EXTENSION = ".undone";
 inline constexpr const char* NEW_FILE_EXTENSION = ".new";
 inline constexpr const char* TABLE_FILE_EXTENSION = ".xls";  // CSV tables: .xls to open them in Calc
 inline constexpr const char* OFF_DIRECTORY_PREFIX = "off_";
+inline constexpr const char* DATA_ANNEX_DB_FILENAME = "data_structure.sqlite";  // in the root of a data subtree
 inline constexpr const char* PLZ4_FILE_EXTENSION = ".plz4";  // LZ4-packed frames
 inline const std::vector<std::string> IMAGE_FILE_EXTENSIONS = {  // lower case, the only image extensions list of the system
     ".jpg", ".jpeg", ".png", ".pgm", ".bmp", ".gif", ".tif", ".tiff", ".webp", PLZ4_FILE_EXTENSION

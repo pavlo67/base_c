@@ -1,227 +1,279 @@
-// Локальний рівень системи керування файлами: одне піддерево — одна data_structure.sqlite.
-// C++20. Лише інтерфейс, на погодження.
+// Local level of the file data management: one subtree — one data_structure.sqlite in its root.
 //
-// Домовленості:
-//  * Шляхи — std::string із байтами точно як на диску; порівняння побайтове.
-//  * Очікувані стани файлів повертаються значеннями; Error — лише для справжніх збоїв
-//    (I/O, SQLite, порушення обмежень, невідомий uuid).
-//  * Один об'єкт Subtree = одне з'єднання = один потік. Іншому потокові — свій Subtree.
-//  * Символічні посилання не розгортаються: обхід у них не заходить і подає їх окремо.
+// Conventions:
+//  * Paths are std::string with the bytes exactly as on the disk; they are compared byte by byte.
+//  * Every method returns true on success and false on a real failure (I/O, SQLite, a violated constraint,
+//    an unknown uuid) after printing "[Subtree.<method>()] ERROR: ..."; expected file states are results, not errors.
+//  * One Subtree object = one connection = one thread. Another thread opens its own Subtree.
+//  * Symbolic links are never followed: the walk does not enter them and reports them separately.
 
-#ifndef PAN_TILT_SUBTREE_H
-#define PAN_TILT_SUBTREE_H
+#ifndef DATA_ANNEX_SUBTREE_H
+#define DATA_ANNEX_SUBTREE_H
 
-#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace freg {
+#include "lib/hashlib.h"
+#include "lib/sqlitelib.h"
+#include "lib/uuidlib.h"
 
-namespace fs = std::filesystem;
+namespace annex {
 
-struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+// ------------------------------------------------------------------ data
 
-using Uuid = std::array<std::uint8_t, 16>;   // v7
-using Hash = std::array<std::uint8_t, 32>;   // BLAKE3
-
-// ------------------------------------------------------------------ дані
-
-enum class Removed { deleted, missing, moved, replaced };
-enum class Kind    { description, derived, foreign };
-enum class Scope   { match, container };
+enum class Removed   { deleted, missing, moved, replaced };
+enum class RuleKind  { description, derived, foreign };
+enum class RuleScope { match, container };
 
 struct Location {
-    std::optional<std::string> volume_uuid;  // nullopt = internal
-    std::string path;                        // від кореня піддерева або від кореня тому
+    std::optional<std::string> volumeUuid;   // nullopt = internal
+    std::string                path;         // from the subtree root or from the volume root
 };
 
 struct Record {
-    Uuid uuid{};
-    Location location;
-    std::uint64_t size = 0;
-    std::int64_t mtime = 0;                  // нс
-    Hash hash{};
-    std::int64_t hash_at = 0;                // с
-    std::optional<Removed> removed;          // nullopt = активний
+    UuidBytes              uuid{};
+    Location               location;
+    std::uint64_t          size = 0;
+    std::int64_t           mtimeNs = 0;
+    Blake3Hash             hash{};
+    std::int64_t           hashAt = 0;       // s
+    std::optional<Removed> removed;          // nullopt = active
 };
 
-struct Tag { std::string type, value; };
+struct Tag {
+    std::string type;
+    std::string value;
+};
 
 struct Rule {
-    std::int64_t id = 0;                     // 0 = ще не в базі
-    std::string subpath_template;
-    Scope scope = Scope::match;
-    Kind kind = Kind::foreign;
-    std::int64_t priority = 0;
+    std::int64_t id = 0;                     // 0 = not in the database yet
+    std::string  subpathTemplate;
+    RuleScope    scope = RuleScope::match;
+    RuleKind     kind = RuleKind::foreign;
+    std::int64_t priority = 0;               // the greater wins; equal ones — the greater id
 };
 
-struct EffectiveRule {                       // з урахуванням успадкування
-    Rule rule;
-    fs::path origin;                         // корінь піддерева, де правило записане
-    bool inherited = false;
+struct EffectiveRule {                       // with the inheritance applied
+    Rule                  rule;
+    std::filesystem::path origin;            // the root of the subtree that holds the rule
+    bool                  inherited = false;
 };
 
-// ------------------------------------------------------------------ результати перевірок
+// ------------------------------------------------------------------ check results
 
-enum class PathClass { registered, description, derived, foreign, nested_subtree, symlink, unknown };
+enum class PathClass { registered, description, derived, foreign, nestedSubtree, symlink, unknown };
 
 struct Classification {
-    PathClass cls = PathClass::unknown;      // unknown = нове, підлягає інспекції
-    std::optional<Uuid> uuid;                // для registered
-    std::optional<EffectiveRule> rule;       // для description / derived / foreign
+    PathClass                    pathClass = PathClass::unknown;  // unknown = new, to be inspected
+    std::optional<UuidBytes>     uuid;       // for registered
+    std::optional<EffectiveRule> rule;       // for description / derived / foreign
 };
 
-enum class Depth { quick, full };            // size + mtime | ще й хеш
+enum class Depth { quick, full };            // size + mtime | and the hash
 
 enum class FileState {
     ok,
-    touched,             // змінився лише mtime (хеш той самий)
-    modified,            // змінився вміст
-    suspect_corruption,  // size і mtime ті самі, хеш інший
-    needs_full,          // quick: mtime інший, size той самий — вирішить лише хеш
+    touched,             // only mtime has changed (the same hash)
+    modified,            // the content has changed
+    suspectCorruption,   // the same size and mtime, another hash
+    needsFull,           // quick: another mtime, the same size — only the hash decides
     missing,
-    volume_unavailable,  // external: том не під'єднано; це НЕ missing
+    volumeUnavailable,   // external: the volume is not attached; it is NOT missing
 };
 
-struct Move { Uuid uuid{}; std::vector<std::string> candidates; };  // >1 кандидата — вирішує людина
+struct MoveCandidates {                      // more than one candidate — a human decides
+    UuidBytes                uuid{};
+    std::vector<std::string> paths;
+};
+
+struct ChangedFile {
+    UuidBytes uuid{};
+    FileState state = FileState::ok;
+};
 
 struct ScanReport {
-    std::vector<std::string> unknown;        // нові; кандидати на переїзд сюди не входять
-    std::vector<Uuid> missing;               // без кандидатів на переїзд
-    std::vector<Move> moves;
-    std::vector<std::pair<Uuid, FileState>> changed;
-    std::vector<std::string> nested;         // корені вкладених піддерев, усередину не заходимо
-    std::vector<std::string> symlinks;
-    std::vector<std::string> unreadable;     // немає прав, помилка читання
-    bool complete = true;                    // false = перервано через Progress
+    std::vector<std::string>    unknown;     // new ones; move candidates are not here
+    std::vector<UuidBytes>      missing;     // without move candidates
+    std::vector<MoveCandidates> moves;
+    std::vector<ChangedFile>    changed;
+    std::vector<std::string>    nested;      // roots of nested subtrees, the walk does not enter them
+    std::vector<std::string>    symlinks;
+    std::vector<std::string>    unreadable;  // no access, a read error
+    bool                        complete = true;  // false = interrupted by the progress callback
 };
 
-struct Original { fs::path subtree_root; Record record; };          // record.removed показує вилучені
+struct Original {                            // record.removed shows the removed ones
+    std::filesystem::path subtreeRoot;
+    Record                record;
+};
 
-// Викликається періодично; false = перервати. files/bytes — скільки вже опрацьовано.
-using Progress = std::function<bool(std::uint64_t files, std::uint64_t bytes)>;
+// Called periodically; false = interrupt. files/bytes — how many are processed already.
+using annex_progress_t = std::function<bool(std::uint64_t files, std::uint64_t bytes)>;
 
-// ------------------------------------------------------------------ операції та історія
+// ------------------------------------------------------------------ operations and history
 
 enum class OpState { pending, done, aborted };
 
 struct Operation {
-    std::int64_t id = 0;
-    std::string kind;
-    OpState state = OpState::pending;
-    std::int64_t started_at = 0;
-    std::optional<std::int64_t> finished_at;
-    std::optional<Uuid> uuid;
-    std::optional<std::string> path_from, path_to, subtree_to, note;
+    std::int64_t                id = 0;
+    std::string                 kind;
+    OpState                     state = OpState::pending;
+    std::int64_t                startedAt = 0;
+    std::optional<std::int64_t> finishedAt;
+    std::optional<UuidBytes>    uuid;
+    std::optional<std::string>  pathFrom;
+    std::optional<std::string>  pathTo;
+    std::optional<std::string>  subtreeTo;
+    std::optional<std::string>  note;
 };
 
 struct HistoryEntry {
-    std::int64_t at = 0;
-    std::optional<std::int64_t> op_id;       // nullopt = правка в обхід бібліотеки
-    std::string action;                      // insert, update, delete
-    std::optional<Record> record;            // правка register (hash_at не журналюється, тут 0)
-    std::optional<Tag> tag;                  // правка тега
+    std::int64_t                at = 0;
+    std::optional<std::int64_t> opId;        // nullopt = an edit bypassing the library
+    std::string                 action;      // insert, update, delete
+    std::optional<Record>       record;      // a register edit (hash_at is not journaled, here it is 0)
+    std::optional<Tag>          tag;         // a tag edit
 };
 
-struct Filter {                              // умови об'єднуються через AND
-    std::optional<std::string> path_prefix;  // каталог
-    std::optional<Hash> hash;
-    std::vector<Tag> tags;                   // порожнє value = будь-яке значення цього типу
-    bool include_removed = false;
+struct Filter {                              // the conditions are joined with AND
+    std::optional<std::string> pathPrefix;   // a directory
+    std::optional<Blake3Hash>  hash;
+    std::vector<Tag>           tags;         // an empty value = any value of this type
+    bool                       includeRemoved = false;
 };
 
-// ------------------------------------------------------------------ піддерево
+// ------------------------------------------------------------------ texts (as in the database)
+
+const char* removedText(Removed removed);
+bool        parseRemoved(const std::string& text, Removed& removed);
+const char* ruleKindText(RuleKind kind);
+bool        parseRuleKind(const std::string& text, RuleKind& kind);
+const char* ruleScopeText(RuleScope scope);
+bool        parseRuleScope(const std::string& text, RuleScope& scope);
+const char* opStateText(OpState state);
+bool        parseOpState(const std::string& text, OpState& state);
+const char* fileStateText(FileState state);
+const char* pathClassText(PathClass pathClass);
+
+// ------------------------------------------------------------------ subtree
 
 class Subtree {
 public:
-    // Якщо вище є піддерево, його записи для файлів під root переносяться сюди
-    // зі збереженням uuid і тегів, а там стають moved.
-    static Subtree create(const fs::path& root);
+    // If there is a subtree above, its records for the files under root move here keeping uuid and tags,
+    // and become moved there.
+    static bool create(const std::filesystem::path& root, std::unique_ptr<Subtree>& subtree);
+    // Does not touch unfinished operations: see pendingOperations() and recover().
+    static bool open(const std::filesystem::path& root, std::unique_ptr<Subtree>& subtree);
+    // The nearest subtree that path belongs to; nullopt = none.
+    static bool locate(const std::filesystem::path& path, std::optional<std::filesystem::path>& root);
 
-    // Незавершені операції не чіпає: див. pending() і recover().
-    static Subtree open(const fs::path& root);
-
-    // Найближче піддерево, якому належить path; nullopt = жодному.
-    static std::optional<fs::path> locate(const fs::path& path);
-
-    Subtree(Subtree&&) noexcept;
-    Subtree& operator=(Subtree&&) noexcept;
+    Subtree(const Subtree&) = delete;
+    Subtree& operator=(const Subtree&) = delete;
     ~Subtree();
 
-    const fs::path& root() const;
-    std::string subtree_uuid() const;
+    [[nodiscard]] const std::filesystem::path& root() const { return root_; }
+    [[nodiscard]] const std::string& subtreeUuid() const { return subtreeUuid_; }
 
-    // Те саме перенесення записів, що й у create, але для готового піддерева,
-    // яке поклали всередину іншого. Повертає кількість перенесених.
-    std::size_t adopt_from_parent();
+    // The same move of records as in create(), but for a ready subtree that was put inside another one.
+    bool adoptFromParent(std::size_t& adopted);
 
-    std::vector<Operation> pending() const;
-    std::vector<Operation> recover();        // завершує або скасовує; повертає, що з чим сталося
+    bool pendingOperations(std::vector<Operation>& operations) const;
+    bool recover(std::vector<Operation>& operations);  // finishes or aborts; returns what happened to what
 
-    // --- перевірки: нічого не змінюють, крім hash_at після успішної повної звірки
-    Classification classify(std::string_view path) const;
-    ScanReport scan(Depth depth = Depth::quick, const Progress& progress = {});
-    FileState verify(const Uuid& uuid, Depth depth);
-    std::vector<Original> find_original(const fs::path& file) const;
+    // --- checks: change nothing except hash_at after a successful full check
+    bool classify(std::string_view path, Classification& classification) const;
+    bool scan(Depth depth, const annex_progress_t& progress, ScanReport& report);
+    bool verify(const UuidBytes& uuid, Depth depth, FileState& state);
+    bool findOriginal(const std::filesystem::path& file, std::vector<Original>& originals) const;
 
     // --- register
-    std::vector<Uuid> add(std::span<const Location> files, std::span<const Tag> tags = {});
-    std::optional<Record> get(const Uuid& uuid) const;
-    std::vector<Record> find(const Filter& filter) const;
-    std::optional<fs::path> resolve(const Uuid& uuid) const;  // nullopt = том не під'єднано або removed
-    void relocate(const Uuid& uuid, const Location& to);      // звіряє хеш; знімає missing
-    void touch(const Uuid& uuid);                             // звіряє хеш; приймає новий mtime
-    Uuid replace(const Uuid& uuid);                           // новий запис із тегами старого
-    void mark_removed(const Uuid& uuid, Removed kind);        // лише запис, не файл
+    bool add(const std::vector<Location>& files, const std::vector<Tag>& tags, std::vector<UuidBytes>& uuids);
+    bool get(const UuidBytes& uuid, std::optional<Record>& record) const;
+    bool find(const Filter& filter, std::vector<Record>& records) const;
+    bool resolve(const UuidBytes& uuid, std::optional<std::filesystem::path>& path) const;  // nullopt = no volume or removed
+    bool relocate(const UuidBytes& uuid, const Location& to);       // checks the hash; clears missing
+    bool touch(const UuidBytes& uuid);                              // checks the hash; accepts the new mtime
+    bool replace(const UuidBytes& uuid, UuidBytes& newUuid);        // a new record with the old one's tags
+    bool markRemoved(const UuidBytes& uuid, Removed removed);       // only the record, not the file
 
-    // --- дії над файлами (намір у operations -> ФС -> фіксація); лише internal
-    void move(const Uuid& uuid, std::string_view to);         // наявний файл не перезаписує
-    void transfer(const Uuid& uuid, Subtree& dst, std::string_view to);
-    void remove(const Uuid& uuid);                            // вилучає файл, ставить deleted
+    // --- file actions (an intent in operations -> FS -> commit); internal only
+    bool moveFile(const UuidBytes& uuid, std::string_view to);      // does not overwrite an existing file
+    bool transferFile(const UuidBytes& uuid, Subtree& destination, std::string_view to);
+    bool removeFile(const UuidBytes& uuid);                         // removes the file, sets deleted
 
-    // --- теги
-    void tag_add(const Uuid& uuid, const Tag& tag);
-    void tag_remove(const Uuid& uuid, const Tag& tag);
-    std::vector<Tag> tag_list(const Uuid& uuid) const;
+    // --- tags
+    bool tagAdd(const UuidBytes& uuid, const Tag& tag);
+    bool tagRemove(const UuidBytes& uuid, const Tag& tag);
+    bool tagList(const UuidBytes& uuid, std::vector<Tag>& tags) const;
 
-    // --- правила
-    std::int64_t rule_add(const Rule& rule);
-    void rule_update(const Rule& rule);                       // за rule.id
-    void rule_remove(std::int64_t id);
-    std::vector<EffectiveRule> rule_list(bool with_inherited = true) const;
+    // --- rules
+    bool ruleAdd(const Rule& rule, std::int64_t& id);
+    bool ruleUpdate(const Rule& rule);                              // by rule.id
+    bool ruleRemove(std::int64_t id);
+    bool ruleList(bool withInherited, std::vector<EffectiveRule>& rules) const;
 
-    std::vector<HistoryEntry> history(const Uuid& uuid) const;
+    bool history(const UuidBytes& uuid, std::vector<HistoryEntry>& entries) const;
 
 private:
     friend class Batch;
-    struct Impl;
-    explicit Subtree(std::unique_ptr<Impl>);
-    std::unique_ptr<Impl> impl_;
+
+    explicit Subtree(std::filesystem::path root);
+
+    // An edit of the register, tags or rules: inside a Batch it joins the batch operation, otherwise it is
+    // its own operation and transaction; endEdit(false) rolls it back (or spoils the batch).
+    bool beginEdit(std::string_view kind, const UuidBytes* uuid, std::string_view note);
+    bool endEdit(bool ok);
+    // A file action: the pending intent is committed before the action, endFileAction() finishes it with
+    // the register changes made between the two calls (in one transaction).
+    bool beginFileAction(std::string_view kind, const UuidBytes& uuid, std::string_view pathFrom,
+        std::string_view pathTo, std::string_view subtreeTo, std::string_view note, std::int64_t& opId);
+    bool openFileActionCommit(std::int64_t opId);
+    bool endFileAction(std::int64_t opId);
+    bool setOperationState(std::int64_t opId, OpState state);
+    // the active internal record that matches its file (size + mtime)
+    bool movableRecord(const UuidBytes& uuid, const char* context, Record& record) const;
+    // the file is at its destination: the destination record, the source file away, the source record moved
+    bool finishTransfer(std::int64_t opId, const Record& record, Subtree& destination, std::string_view to);
+    bool recoverOperation(const Operation& operation, OpState& state);
+
+    // nullopt: the volume of an external location is not attached
+    bool absolutePath(const Location& location, std::optional<std::filesystem::path>& path) const;
+    // a clean relative path without symlinks and nested subtrees on the way, not the database itself
+    bool checkInternalPath(std::string_view path, const char* context) const;
+    bool readOperations(std::string_view where, std::vector<Operation>& operations) const;
+    bool insertRecord(const Record& record);
+
+    std::filesystem::path root_;
+    std::string           subtreeUuid_;
+    mutable SqliteDb      db_;
+    std::int64_t          batchOpId_ = 0;   // != 0 while a Batch is active
+    bool                  batchFailed_ = false;
 };
 
-// Кілька правок як одна операція й одна транзакція. Без commit() — відкат.
-// Дії над файлами всередині Batch заборонені: їхній намір має бути зафіксований до дії.
+// Several edits as one operation and one transaction. Without commit() — a rollback.
+// File actions inside a Batch are forbidden: their intent must be committed before the action.
 class Batch {
 public:
-    Batch(Subtree& subtree, std::string_view kind, std::string_view note = {});
-    ~Batch();
+    explicit Batch(Subtree& subtree) : subtree_(subtree) {}
     Batch(const Batch&) = delete;
     Batch& operator=(const Batch&) = delete;
-    void commit();
+    ~Batch();
+
+    bool begin(std::string_view kind, std::string_view note);
+    bool commit();
 
 private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
+    Subtree& subtree_;
+    bool     active_ = false;
 };
 
-}  // namespace freg
+}  // namespace annex
 
-#endif //PAN_TILT_SUBTREE_H
+#endif // DATA_ANNEX_SUBTREE_H

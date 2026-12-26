@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 std::string nameOfFile(const std::string& filepath);
@@ -27,5 +28,8 @@ std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, 
 std::filesystem::path pathFromLastComponentWithPrefix(const std::filesystem::path& path, const std::string& prefix);
 bool        findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
             std::filesystem::path& directory);
+
+// a relative path as bytes: not empty, without leading/trailing "/", "//", "." and ".." components, NUL
+bool        isCleanRelativePath(std::string_view path);
 
 #endif // __PATHLIB_H

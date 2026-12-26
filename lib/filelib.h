@@ -44,6 +44,12 @@ bool        removeFilesWithExtension(const std::filesystem::path& directory, con
             std::string& error);
 bool        removeFsPath(const std::filesystem::path& path, const std::string& reason);
 bool        moveFileReplacing(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath);
+// rename that never overwrites: exists = true (and false returned) when dstPath is there already
+bool        renameNoReplace(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath, bool& exists);
+// a new file (never overwritten) with the content and mtime of srcPath, flushed to the disk with its directory
+bool        copyFileSynced(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath);
+// fsync of a directory: makes renames and new entries in it durable
+bool        syncDirectory(const std::filesystem::path& directory);
 bool        isFileOlderThan(const std::filesystem::path& path, std::chrono::seconds age, bool& older, std::string& error);
 bool        cleanupDirectory(const std::filesystem::path& dirPath);
 

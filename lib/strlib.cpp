@@ -86,3 +86,33 @@ std::string formatCountPercent(uint64_t part, uint64_t whole) {
         whole > 0 ? 100.0 * double(part) / double(whole) : 0.0);
     return text;
 }
+
+std::string hexOfBytes(const uint8_t* data, size_t size) {
+    constexpr const char* digits = "0123456789abcdef";
+    std::string text(size * 2, '0');
+    for (size_t i = 0; i < size; i++) {
+        text[2 * i] = digits[data[i] >> 4];
+        text[2 * i + 1] = digits[data[i] & 0x0F];
+    }
+    return text;
+}
+
+static int hexDigitValue(char character);
+
+bool bytesOfHex(std::string_view hex, uint8_t* data, size_t size) {
+    if (hex.size() != size * 2) { return false; }
+    for (size_t i = 0; i < size; i++) {
+        const int high = hexDigitValue(hex[2 * i]);
+        const int low = hexDigitValue(hex[2 * i + 1]);
+        if (high < 0 || low < 0) { return false; }
+        data[i] = uint8_t((high << 4) | low);
+    }
+    return true;
+}
+
+static int hexDigitValue(char character) {
+    if (character >= '0' && character <= '9') { return character - '0'; }
+    if (character >= 'a' && character <= 'f') { return character - 'a' + 10; }
+    if (character >= 'A' && character <= 'F') { return character - 'A' + 10; }
+    return -1;
+}
