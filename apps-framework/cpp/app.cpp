@@ -141,6 +141,7 @@ bool LoggedThreadPool::enqueue(std::function<void()> fn) {
         if (waitedMs > WAIT_LOG_THRESHOLD_MS && logAllowed(waitLog_, suppressed)) {
             printf("[LoggedThreadPool.enqueue()] connection waited %lld ms for a thread, busy %zu/%zu, suppressed %zu\n",
                 waitedMs, busy, threads_, suppressed);
+            fflush(stdout);
         }
         fn();
         --busy_;
@@ -149,6 +150,7 @@ bool LoggedThreadPool::enqueue(std::function<void()> fn) {
     if (!accepted && logAllowed(rejectLog_, suppressed)) {
         printf("[LoggedThreadPool.enqueue()] ERROR: connection rejected, queue full (%zu), busy %zu/%zu, suppressed %zu\n",
             queueLimit_, busy_.load(), threads_, suppressed);
+        fflush(stdout);
     }
     return accepted;
 }

@@ -8,8 +8,9 @@ const BACKEND_HEALTH_PATH = '/api/health';
 const BACKEND_HEALTH_TIMEOUT_MS = 3000;
 const BACKEND_STATE = {available: 'available', unavailable: 'unavailable', notResponding: 'notResponding'};
 const BACKEND_WARNINGS = {
-    [BACKEND_STATE.unavailable]: 'Backend is unavailable',
-    [BACKEND_STATE.notResponding]: 'Backend is not responding'
+    [BACKEND_STATE.unavailable]: 'Backend is unavailable: no connection to the server (stopped or restarting).',
+    [BACKEND_STATE.notResponding]: `Backend is not responding: no answer to the health check within ${BACKEND_HEALTH_TIMEOUT_MS / 1000} s. `
+        + 'The server is running but overloaded or stuck; requests may be delayed.'
 };
 // Vite: a lazily loaded bundle file is missing, i.e. the open page belongs to a replaced distribution
 const PRELOAD_ERROR_EVENT = 'vite:preloadError';
