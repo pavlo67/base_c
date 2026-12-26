@@ -1,16 +1,17 @@
 cmake_minimum_required(VERSION 3.20)
-project(example_manual LANGUAGES CXX)
+project(manual LANGUAGES CXX)
 
-include(../../apps-framework/cmake/App.cmake)
+# the framework: adjust the relative path when the application is copied to another applications directory
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/App.cmake)
 
 app_backend(
     TECHNOLOGY cpp
     ENTRY main.cpp
-    COMPONENTS files
+    COMPONENTS example_files
 )
 app_frontend(
     TECHNOLOGY preact
-    COMPONENTS files
+    COMPONENTS example_files
 )
 app_test()
 app_install()

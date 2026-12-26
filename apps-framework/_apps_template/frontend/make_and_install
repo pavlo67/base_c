@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPOSITORY_DIR="/absolute/path/to/base"
+# the Makefile of the applications directory (the parent of the application directory) builds the application
+APPS_DIR="/home/pavlo/0/partner/pan_tilt/base/apps-framework/_apps_template"
 APP="frontend"
-APP_DIR="$REPOSITORY_DIR/apps/$APP"
-BUILD_DIR="$REPOSITORY_DIR/_build/apps/$APP"
-INSTALL_PREFIX="$REPOSITORY_DIR/_build/apps-install/$APP"
-BACKEND_TARGET="http://127.0.0.1:8080"
-DEV_HOST="127.0.0.1"
 MODE="${1:-build}"
 
-if [[ "$MODE" != "build" && "$MODE" != "install" && "$MODE" != "dev" ]]; then
-    printf '[make_and_install] ERROR: unknown mode "%s" (expected: build, install or dev)\n' "$MODE"
+if [[ "$MODE" != "install" && "$MODE" != "build" && "$MODE" != "watch" ]]; then
+    printf '[make_and_install] ERROR: unknown mode "%s" (expected: build, install or watch)\n' "$MODE"
     exit 1
 fi
 
-printf 'Parameters:\n\tMODE=%s\n\tAPP=%s\n\tAPP_DIR=%s\n\tBUILD_DIR=%s\n\tINSTALL_PREFIX=%s\n\tBACKEND_TARGET=%s\n\tDEV_HOST=%s\n\n' \
-    "$MODE" "$APP" "$APP_DIR" "$BUILD_DIR" "$INSTALL_PREFIX" "$BACKEND_TARGET" "$DEV_HOST"
+printf 'Parameters:\n\tMODE=%s\n\tAPP=%s\n\tAPPS_DIR=%s\n\n' "$MODE" "$APP" "$APPS_DIR"
 
-make -C "$REPOSITORY_DIR/apps" "$MODE" APP="$APP" APP_DIR="$APP_DIR" BUILD_DIR="$BUILD_DIR" INSTALL_PREFIX="$INSTALL_PREFIX" \
-    BACKEND_TARGET="$BACKEND_TARGET" DEV_HOST="$DEV_HOST"
+make -C "$APPS_DIR" "$MODE" APP="$APP"

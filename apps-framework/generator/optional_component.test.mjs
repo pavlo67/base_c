@@ -70,6 +70,27 @@ describe('frontend-only applications', () => {
     });
 });
 
+describe('listening address', () => {
+    it('writes the manifest host, loopback by default, and the applications directory Makefile call', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'app-generator-'));
+        try {
+            const applicationDirectory = prepareApplication(directory, manifest);
+            writeFileSync(join(applicationDirectory, 'main.jsx'), '');
+            expect(runGenerator(directory, applicationDirectory).status).toBe(0);
+            expect(readFileSync(join(applicationDirectory, '_generated', 'main.cpp'), 'utf8'))
+                .toContain('static constexpr const char* HOST = "127.0.0.1";');
+            expect(readFileSync(join(applicationDirectory, 'make_and_install'), 'utf8'))
+                .toContain(`APPS_DIR="${directory}"`);
+            writeFileSync(join(applicationDirectory, 'app.yaml'), `${manifest}host: 0.0.0.0\n`);
+            expect(runGenerator(directory, applicationDirectory).status).toBe(0);
+            expect(readFileSync(join(applicationDirectory, '_generated', 'main.cpp'), 'utf8'))
+                .toContain('static constexpr const char* HOST = "0.0.0.0";');
+        } finally {
+            rmSync(directory, {recursive: true, force: true});
+        }
+    });
+});
+
 function prepareApplication(directory, manifestText) {
     const componentsDirectory = join(directory, 'components');
     const applicationDirectory = join(directory, 'app');

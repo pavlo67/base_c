@@ -1,0 +1,26 @@
+component: example_files
+$defs:
+  Entry:
+    type: object
+    required: [name, directory, size]
+    additionalProperties: false
+    properties:
+      name: {type: string}
+      directory: {type: boolean}
+      size: {type: integer, minimum: 0}
+endpoints:
+  GET /list:
+    query:
+      type: object
+      properties:
+        path: {type: string, description: relative to the backend root directory; empty for the root}
+      additionalProperties: false
+    response:
+      type: object
+      required: [path, entries]
+      additionalProperties: false
+      properties:
+        path: {type: string}
+        entries:
+          type: array
+          items: {$ref: '#/$defs/Entry'}

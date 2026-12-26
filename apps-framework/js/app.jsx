@@ -4,6 +4,8 @@ import '@app-style';
 
 const backendCheckIntervalMs = 3000;
 const BACKEND_HEALTH_PATH = '/api/health';
+// Vite: a lazily loaded bundle file is missing, i.e. the open page belongs to a replaced distribution
+const PRELOAD_ERROR_EVENT = 'vite:preloadError';
 // the backend session: 0 at the start, incremented each time the backend becomes available again after its absence
 const BackendSessionContext = createContext(0);
 
@@ -25,7 +27,18 @@ export function useBackendSession() {
 function App({ children }) {
     const [backendAvailable, setBackendAvailable] = useState(true);
     const [backendSession, setBackendSession] = useState(0);
+    const [frontendOutdated, setFrontendOutdated] = useState(false);
     const availableRef = useRef(true);
+
+    // the page is not reloaded by itself: the user may still have unsaved input
+    useEffect(() => {
+        const onPreloadError = event => {
+            event.preventDefault();
+            setFrontendOutdated(true);
+        };
+        addEventListener(PRELOAD_ERROR_EVENT, onPreloadError);
+        return () => removeEventListener(PRELOAD_ERROR_EVENT, onPreloadError);
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -55,6 +68,8 @@ function App({ children }) {
 
     return <BackendSessionContext.Provider value={backendSession}>
         {!backendAvailable && <p class="backend-warning">Backend is unavailable</p>}
+        {frontendOutdated && <p class="backend-warning">The frontend was rebuilt: <button type="button"
+            onClick={() => location.reload()}>Reload the page</button></p>}
         {children}
     </BackendSessionContext.Provider>;
 }

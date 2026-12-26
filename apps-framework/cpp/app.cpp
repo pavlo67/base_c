@@ -6,16 +6,26 @@
 #include <stdexcept>
 
 static constexpr const char* HEALTH_PATH = "/api/health";
+static constexpr const char* API_PREFIX = "/api/";
+// Vite puts the content-hashed bundle files into /assets/
+static constexpr const char* HASHED_ASSETS_PREFIX = "/assets/";
+static constexpr const char* CACHE_CONTROL = "Cache-Control";
+static constexpr const char* API_CACHE_CONTROL = "no-store";
+static constexpr const char* HASHED_ASSETS_CACHE_CONTROL = "public, max-age=31536000, immutable";
+static constexpr const char* FRONTEND_CACHE_CONTROL = "no-cache";
+// an open connection, even an idle keep-alive one, occupies a pool thread; a browser opens up to 6 per origin
+static constexpr size_t THREAD_COUNT = 32;
+static constexpr time_t KEEP_ALIVE_TIMEOUT_S = 5;
 
 static fs::path executablePathFromInvocation(const char* executablePath);
 static fs::path defaultAssetDirectory(const char* executablePath, const char* appName);
 
-int runApp(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes) {
-    return runAppWithStartupParameters(argc, argv, appName, defaultPort, registerRoutes, {});
+int runApp(int argc, char** argv, const char* appName, const char* host, int defaultPort, AppRouteRegistrar registerRoutes) {
+    return runAppWithStartupParameters(argc, argv, appName, host, defaultPort, registerRoutes, {});
 }
 
-int runAppWithStartupParameters(int argc, char** argv, const char* appName, int defaultPort, AppRouteRegistrar registerRoutes,
-        const std::vector<AppStartupParameter>& startupParameters) {
+int runAppWithStartupParameters(int argc, char** argv, const char* appName, const char* host, int defaultPort,
+        AppRouteRegistrar registerRoutes, const std::vector<AppStartupParameter>& startupParameters) {
     try {
         fs::path root;
         fs::path assets;
@@ -34,24 +44,50 @@ int runAppWithStartupParameters(int argc, char** argv, const char* appName, int 
             return EXIT_FAILURE;
         }
         httplib::Server server;
-        server.set_default_headers({{"Cache-Control", "no-store"}});
+        server.new_task_queue = [] { return new httplib::ThreadPool(THREAD_COUNT); };
+        server.set_keep_alive_timeout(KEEP_ALIVE_TIMEOUT_S);
         server.Get(HEALTH_PATH, [](const httplib::Request&, httplib::Response&) {});
         registerRoutes(server, root);
-        if (!server.set_mount_point("/", assets.string())) {
-            printf("ERROR: cannot mount frontend assets: %s\n", assets.c_str());
+        if (!mountFrontend(server, assets)) {
             return EXIT_FAILURE;
         }
         printf("START:\n");
         for (const AppStartupParameter& parameter : startupParameters) {
             printf("\t%s=%s\n", parameter.name.c_str(), parameter.value.c_str());
         }
-        printf("\tapp=%s\n\troot=%s\n\tassets=%s\n\tport=%d\n\n", appName, root.c_str(), assets.c_str(), port);
-        printf("http://127.0.0.1:%d\n", port);
-        return server.listen("127.0.0.1", port) ? EXIT_SUCCESS : EXIT_FAILURE;
+        printf("\tapp=%s\n\troot=%s\n\tassets=%s\n\thost=%s\n\tport=%d\n\tthreads=%zu\n\tkeepAliveTimeout=%llds\n\n",
+            appName, root.c_str(), assets.c_str(), host, port, THREAD_COUNT, static_cast<long long>(KEEP_ALIVE_TIMEOUT_S));
+        printf("http://%s:%d\n", host, port);
+        if (!server.listen(host, port)) {
+            printf("[runAppWithStartupParameters()] ERROR: cannot listen on %s:%d\n", host, port);
+            return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         printf("ERROR: %s\n", error.what());
         return EXIT_FAILURE;
     }
+}
+
+bool mountFrontend(httplib::Server& server, const fs::path& distribution) {
+    if (!server.set_mount_point("/", distribution.string())) {
+        printf("[mountFrontend()] ERROR: cannot mount frontend distribution: %s\n", distribution.c_str());
+        return false;
+    }
+    // runs for every response, after its handler: a handler may set its own Cache-Control
+    server.set_post_routing_handler([](const httplib::Request& request, httplib::Response& response) {
+        if (response.has_header(CACHE_CONTROL)) {
+            return;
+        }
+        if (request.path.rfind(API_PREFIX, 0) == 0) {
+            response.set_header(CACHE_CONTROL, API_CACHE_CONTROL);
+        } else if (request.path.rfind(HASHED_ASSETS_PREFIX, 0) == 0 && response.status == 200) {
+            response.set_header(CACHE_CONTROL, HASHED_ASSETS_CACHE_CONTROL);
+        } else {
+            response.set_header(CACHE_CONTROL, FRONTEND_CACHE_CONTROL);
+        }
+    });
+    return true;
 }
 
 static fs::path defaultAssetDirectory(const char* executablePath, const char* appName) {

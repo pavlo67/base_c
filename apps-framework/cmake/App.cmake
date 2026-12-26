@@ -193,10 +193,8 @@ function(app_frontend)
         VERBATIM
     )
     add_custom_target(app_frontend ALL DEPENDS "${frontendStamp}")
-    # development server: serves the frontend sources and proxies /api to APP_BACKEND_TARGET
-    set(APP_BACKEND_TARGET "http://127.0.0.1:8080" CACHE STRING "Backend URL for the frontend development server")
-    set(APP_DEV_HOST "127.0.0.1" CACHE STRING "Listening address of the frontend development server")
-    add_custom_target(app_frontend_dev
+    # rebuilds the distribution after each change of the frontend sources (vite build --watch); the backend serves it
+    add_custom_target(app_frontend_watch
         COMMAND "${CMAKE_COMMAND}" -E env
             "APP_COMPONENT_DIRECTORIES_FILE=${componentDirectoriesFile}"
             "APP_SOURCE_DIRECTORY=${frontendSource}"
@@ -204,9 +202,8 @@ function(app_frontend)
             "APP_INDEX_FILE=${frontendSource}/index.html"
             "APP_STYLE_FILE=${selectedSTYLE}"
             "APP_DIST_DIRECTORY=${frontendDist}"
-            "APP_BACKEND_TARGET=${APP_BACKEND_TARGET}"
             "${APP_NODE_EXECUTABLE}" "${APP_FRAMEWORK_DIRECTORY}/js/node_modules/vite/bin/vite.js"
-            --config "${selectedVITE_CONFIG}" --host "${APP_DEV_HOST}" --strictPort
+            build --watch --config "${selectedVITE_CONFIG}"
         USES_TERMINAL
         VERBATIM
     )
@@ -251,6 +248,15 @@ function(app_test)
             WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
             ENVIRONMENT "APP_COMPONENT=${component};APP_COMPONENT_DIRECTORY=${componentDirectory};APP_SOURCE_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR};${backendEnvironment};APP_DIST_DIRECTORY=${frontendDist};${APP_ENVIRONMENT}")
     endforeach()
+    # the framework part of the backend (health, frontend files, caching): js/server.test.js
+    if(appTarget)
+        add_test(NAME "${PROJECT_NAME}_server"
+            COMMAND "${nodeExecutable}" "${APP_FRAMEWORK_DIRECTORY}/js/node_modules/vitest/vitest.mjs"
+                run --config "${APP_FRAMEWORK_DIRECTORY}/js/vite.config.mjs")
+        set_tests_properties("${PROJECT_NAME}_server" PROPERTIES
+            WORKING_DIRECTORY "${APP_FRAMEWORK_DIRECTORY}/js"
+            ENVIRONMENT "APP_TEST_ROOT=${APP_FRAMEWORK_DIRECTORY}/js;APP_TEST_FILE=server.test.js;${backendEnvironment};APP_DIST_DIRECTORY=${frontendDist}")
+    endif()
 endfunction()
 
 function(app_install)

@@ -1,12 +1,12 @@
 import { h } from 'preact';
 import { renderApp } from '@app-framework/app.jsx';
 import { SinglePanel } from '@app-framework/shells/single-panel.jsx';
-import { Controller as Files } from '@components/files/controller.js';
+import { Controller as ExampleFiles } from '@components/example_files/controller.js';
 
-renderApp(<ExampleManual />);
+renderApp(<Manual />);
 
-function ExampleManual() {
+function Manual() {
     return <SinglePanel>
-        <Files initialParameters={{path: new URLSearchParams(location.search).get('path') || ''}} />
+        <ExampleFiles initialParameters={{path: new URLSearchParams(location.search).get('path') || ''}} />
     </SinglePanel>;
 }

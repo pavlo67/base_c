@@ -29,9 +29,9 @@ The application frontend entry `main.jsx` (mandatory in every application, alway
 ## 3. Technology stack
 
 - Backend: C++ (C++17 in this draft), cpp-httplib, JsonCpp (`json/json.h`).
-- Frontend: JavaScript controller, JSX view, Preact, Vite, npm.
+- Frontend: JavaScript controller, JSX view, Preact, npm; Vite builds the distribution (no development server).
 - Backend build: CMake, Unix Makefiles generator, GNU Make. Retain CMake for CLion integration. No Ninja requirement.
-- Application orchestration: GNU Make in `../apps`. Do not duplicate C++ compilation rules.
+- Application orchestration: GNU Make, the `Makefile` of each applications directory (a copy of `_apps_template/Makefile`). Do not duplicate C++ compilation rules.
 - Tests: Node.js and Vitest, including independent backend HTTP tests. No Python or separate Jest installation.
 - Contracts: YAML containing standard JSON Schema Draft 2020-12; Ajv (2020-12 implementation) and `yaml` for reading/validating contracts in tests.
 - Keep runtime dependencies small. Node.js is a development/build/test dependency, not a requirement for serving the production C++ application.
@@ -107,13 +107,13 @@ A component whose backend defines its command list at run time declares `dynamic
 - `GET /api/<component>/commands` returns `{base_index, messages}`; a message has `id`, `name`, optional `description` and `fields` (`name`, `type`, optional `optional` and `values`) and may carry application-specific attributes. Field type `boolean` is a boolean, `(u)int<bits>` and `float<bits>` are numbers, any other type is a string. `values` of an integer field are the labels of its values 0..N-1: the form shows them as a list (hidden for one value) and sends 0 by default.
 - `POST /api/<component>/command` with body `{message: {id, <field>: <value>...}}` returns 200 with the command-specific JSON or an empty body; an unknown command or an invalid body is a 4xx error with the standard error object.
 
-The frontend uses `js/dynamic-commands.js` (loading, sending, building a message from entered values) and the view block `js/dynamic-command-form.jsx`; `apps-components/commands` is the generic command list component (`initialParameters.component` names the API namespace). Tests use `dynamicCommandsClient()` and `expectErrorResponse()` from `js/testing.js`.
+The frontend uses `js/dynamic-commands.js` (loading, sending, building a message from entered values) and the view block `js/dynamic-command-form.jsx`; the component template `_apps_template/_component_templates/example_commands` is a generic command list component (`initialParameters.component` names the API namespace). Tests use `dynamicCommandsClient()` and `expectErrorResponse()` from `js/testing.js`.
 
 ## 5b. Frontend-only applications
 
 A frontend-only application calls `app_frontend()`, `app_test()` and `app_install()` without `app_backend()` (template `_apps_template/frontend`, Auto manifest `backend: external`); its backend is another running process serving the same origin in production. Its components have an external backend: `component.yaml` declares `backend: external` and the component has no `CMakeLists.txt`; `app_backend()` rejects such a component. `app_install()` installs only `share/<app>`. `app_test(ENVIRONMENT NAME=VALUE...)` registers the contract tests only when `APP_BASE_URL` names a running backend (`make test BASE_URL=...`); tests get it through `externalBase()`.
 
-Every application has the `app_frontend_dev` target (`make dev`): the Vite development server for the frontend sources, which proxies `/api` to `APP_BACKEND_TARGET` (`make dev BACKEND_TARGET=http://host:port DEV_HOST=0.0.0.0`).
+There is no frontend development server: the frontend distribution is always served by a backend over HTTP. An application with its own backend serves it from `runApp()`; the frontend of a frontend-only application is served by its external backend (a real service such as machina; in the templates `_apps_template/external_backend`, a plain cpp-httplib backend built on `runApp()`; a backend of its own can call `mountFrontend()`), from the build `dist/` or the installed `share/<app>`. Every application has the `app_frontend_watch` target (`make watch`): `vite build --watch` rebuilds the distribution after each frontend source change; reload the page.
 
 ## 6. Testing and validation
 
@@ -148,24 +148,32 @@ js/                         # shared JavaScript utilities and frontend building 
   testing.js
   vite.config.mjs
   package.json              # shared npm dependencies
-_apps_template/              # copyable Manual, Auto and frontend-only examples
-<component-root>/            # explicitly supplied application-component roots
-  files/CMakeLists.txt
-  viewer/CMakeLists.txt
-../apps/                     # independent application projects and Make entry point
+_apps_template/             # self-contained templates, built in place (see its README.md)
+  Makefile                  # Make entry point of an applications directory
+  manual/ auto/ frontend/   # Manual, Auto and frontend-only applications
+  external_backend/         # a separate backend of the frontend-only template
+  _component_templates/     # component root of the templates
+    example_files/          # component with a C++ backend
+    example_commands/       # component with an external backend
+<applications-directory>/    # of a consumer project: its own copy of the Makefile
   Makefile
   <app>/CMakeLists.txt
   <app>/main.cpp             # Manual backend entry (Auto: _generated/main.cpp)
   <app>/main.jsx             # frontend entry, mandatory
+  <app>/make_and_install     # calls the Makefile of its applications directory
+<component-root>/            # explicitly supplied application-component roots
+  <component>/CMakeLists.txt
 info.md
 README.md
 ```
 
-The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. `APP_COMPONENTS_DIRECTORIES` explicitly supplies one or more component roots; `../apps/Makefile` provides `../apps-components` as its default. Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
+The root CMake project exports `app_framework` and never selects or compiles an example. Each application is an independent CMake project, includes `cmake/App.cmake`, selects component targets and composes its own backend entry point. `APP_COMPONENTS_DIRECTORIES` explicitly supplies one or more component roots; the `Makefile` of the applications directory provides its default (`_apps_template/_component_templates` for the templates). Component CMake files own component sources, include paths and transitive dependencies. Reuse an existing JsonCpp target when available; otherwise locate the installed package. No second JSON library.
 
 A Manual application lists optional components in `OPTIONAL_COMPONENTS` of both `app_backend()` and `app_frontend()`. An available one is built like a required one; `app_backend()` defines `APP_COMPONENT_<NAME>` as 1 for an available and 0 for a missing optional component, so `main.cpp` wraps its include and registration in `#if APP_COMPONENT_<NAME>`. A missing one is passed to the frontend as a missing component (see below). The application target includes every component directory and its parent component root, so `main.cpp` includes `<component>/model.hpp`.
 
-The backend `main.cpp` defines the default `PORT` constant and passes it to `runApp()`; the third positional CLI argument (`ROOT DIST PORT`) overrides it. An Auto manifest declares it as `port`.
+The backend `main.cpp` defines the `HOST` (listening address: `127.0.0.1` loopback, `0.0.0.0` all interfaces) and default `PORT` constants and passes them to `runApp()`; the third positional CLI argument (`ROOT DIST PORT`) overrides the port. An Auto manifest declares them as `port` and optional `host` (default `127.0.0.1`).
+
+`runApp()` prepares the backend to run as a service: a thread pool of 32 threads (an open connection, even an idle keep-alive one, occupies a thread, and a browser opens up to six per origin) and a 5 s keep-alive timeout. `mountFrontend()` (also usable by a backend without `runApp()`) serves the distribution at `/` with HTTP caching: `index.html` and other unhashed files `no-cache`, hashed bundle files under `/assets/` `public, max-age=31536000, immutable`, `/api` responses `no-store`, unless a handler sets its own `Cache-Control`. A missing file is 404, never `index.html`. When an open page requests a bundle file of a replaced distribution (`vite:preloadError`), `renderApp()` offers a page reload and never reloads by itself. `app_test()` registers `<project>_server` (`js/server.test.js`) for every application with a backend.
 
 `app_backend()`, `app_frontend()`, `app_test()` and `app_install()` are thin wrappers around standard CMake targets, custom commands, CTest and install rules. An application may use ordinary CMake commands alongside them. `app_frontend(TECHNOLOGY preact COMPONENTS ... [OPTIONAL_COMPONENTS ...] [MISSING_COMPONENTS ...] [TITLE ...])` requires the application `main.jsx` and stops configuration without it; `TITLE` (default: the project name) replaces the `index.html` title. For `index.html`, `vite.config.mjs` and `style.css` the standard Vite setup uses the explicitly supplied file first, then a same-named application file, then the framework file.
 
@@ -173,24 +181,25 @@ The backend `main.cpp` defines the default `PORT` constant and passes it to `run
 
 An Auto application invokes `app_generate(MANIFEST app.yaml OUTPUT _generated)`. The minimal manifest declares `backend`, `frontend`, `port` and `components`; the shell is selected in `main.jsx`, not in the manifest. Each component's `component.yaml` contains only composition data unavailable from its CMake target: the backend header/registration function and frontend controller/view files. The generator validates the supported stack and the presence of `main.jsx`, creates deterministic `main.cpp` and `app.cmake`, preserves unchanged files and removes stale generator-owned files; it never generates or changes `main.jsx`. An unavailable optional component is omitted from the backend and passed to `app_frontend()` as `MISSING_COMPONENTS`. CMake runs the generator during configuration and reconfigures after relevant manifest, component-description or generator changes. Generated `app.cmake` uses the same helpers as a Manual project.
 
-From the repository root:
+From `base`:
 
 ```sh
-cd apps-framework/js && npm install
-make -C ../apps build APP=<app>
-make -C ../apps run APP=<app> ROOT=/path/to/files
-make -C ../apps test APP=<app>
-make -C ../apps install APP=<app>
+cd apps-framework/js && npm ci
+make -C <applications-directory> build APP=<app>
+make -C <applications-directory> run APP=<app> ROOT=/path/to/files
+make -C <applications-directory> test APP=<app>
+make -C <applications-directory> install APP=<app>
+make -C <applications-directory> watch APP=<app>
 ```
 
-Open `../apps/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `../_build/apps/<app>` (`APP_DIR` and `BUILD_DIR` of `../apps/Makefile` select an application outside `../apps`); its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime.
+Every project with applications keeps its own copies of the `Makefile` and of the applications' `make_and_install` (see `_apps_template/README.md`); it does not call the `Makefile` of another project. Open `<applications-directory>/<app>` as the CMake project in CLion, using Unix Makefiles. Open `cpp` to work on the framework alone. Outputs are `BUILD_ROOT/<app>` of the `Makefile` (`APP_DIR` and `BUILD_DIR` select an application outside the applications directory); its frontend distribution is `dist/`. `make install` uses a configurable install prefix and link directory, and the installed executable locates resources relative to itself. Node.js is not required at runtime.
 
 ## 8. Reference components and scope
 
-- `files`: single-panel Norton Commander-style read-only directory listing and directory navigation.
-- `images`: display an image and navigate to the previous/next image in the current directory.
+- `example_files` (component template): read-only directory listing inside the backend root and directory navigation.
+- `example_commands` (component template): the dynamic command list of an external backend.
 - The application selects components at configuration time and composes them in its `main.jsx`; the shell is a layout component, not a runtime plugin selector.
-- Draft implementation choices: explicit filesystem root at launch; loopback server; relative paths; lexical image ordering, no wraparound, JPEG/PNG/GIF/WebP. No file modification or deletion. These are reference-app choices, not universal framework rules.
+- Draft implementation choices: explicit filesystem root at launch; loopback server by default (`HOST`); relative paths. No file modification or deletion. These are template choices, not universal framework rules.
 - Treat filesystem paths as untrusted. Enforce root containment, including symlinks; do not expose arbitrary files. The draft is not hardened against hostile users or concurrent filesystem changes. Do not expose it publicly without addressing those limitations.
 
 ## 9. Current draft versus target architecture

@@ -1,7 +1,7 @@
-#include "../../apps-components/transfer/model.hpp"
-#include "../../apps-components/viewer/model.hpp"
-#include "../../apps-framework/cpp/app.hpp"
-#include "../../defines_base.h"
+#include "transfer/model.hpp"
+#include "viewer/model.hpp"
+#include "app.hpp"
+#include "../../../defines_base.h"
 
 #include <httplib.h>
 
@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 
+static constexpr const char* HOST = "127.0.0.1";
 static constexpr int PORT = 8080;
 
 static std::string offDirectoryName;
@@ -19,7 +20,7 @@ static std::string timestampedOffDirectoryName();
 
 int main(int argc, char** argv) {
     offDirectoryName = timestampedOffDirectoryName();
-    return runAppWithStartupParameters(argc, argv, "flt", PORT, registerFltRoutes, {{"offDirectory", offDirectoryName}});
+    return runAppWithStartupParameters(argc, argv, "flt", HOST, PORT, registerFltRoutes, {{"offDirectory", offDirectoryName}});
 }
 
 static void registerFltRoutes(httplib::Server& server, const fs::path& root) {

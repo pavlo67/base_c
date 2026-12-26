@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# the Makefile of the applications directory (the parent of the application directory) builds the application
+APPS_DIR="/home/pavlo/0/partner/pan_tilt/base/commander/apps"
+APP="flt"
+MODE="${1:-install}"
+
+if [[ "$MODE" != "install" && "$MODE" != "build" && "$MODE" != "watch" ]]; then
+    printf '[make_and_install] ERROR: unknown mode "%s" (expected: build, install or watch)\n' "$MODE"
+    exit 1
+fi
+
+printf 'Parameters:\n\tMODE=%s\n\tAPP=%s\n\tAPPS_DIR=%s\n\n' "$MODE" "$APP" "$APPS_DIR"
+
+make -C "$APPS_DIR" "$MODE" APP="$APP"

@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(v LANGUAGES CXX)
 
-include(../../apps-framework/cmake/App.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../../apps-framework/cmake/App.cmake)
 
-list(APPEND APP_COMPONENTS_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../../../vision/dataset")
+list(APPEND APP_COMPONENTS_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../../../../vision/dataset")
 
 app_backend(
     TECHNOLOGY cpp

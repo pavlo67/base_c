@@ -1,17 +1,17 @@
-#include "../../apps-framework/cpp/app.hpp"
-#include <httplib.h>
-#include "model.hpp"
+#include "example_files/model.hpp"
+#include "app.hpp"
 
+#include <httplib.h>
+
+static constexpr const char* HOST = "127.0.0.1";
 static constexpr int PORT = 8080;
 
-static void registerExampleRoutes(httplib::Server& server, const fs::path& root);
+static void registerManualRoutes(httplib::Server& server, const fs::path& root);
 
 int main(int argc, char** argv) {
-    return runApp(argc, argv, "example_manual", PORT, registerExampleRoutes);
+    return runApp(argc, argv, "manual", HOST, PORT, registerManualRoutes);
 }
 
-static constexpr int PORT = 8080;
-
-static void registerExampleRoutes(httplib::Server& server, const fs::path& root) {
-    register_files(server, root);
+static void registerManualRoutes(httplib::Server& server, const fs::path& root) {
+    register_example_files(server, root);
 }

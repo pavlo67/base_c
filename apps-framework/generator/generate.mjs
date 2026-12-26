@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 const requireFrameworkDependency = createRequire(new URL('../js/package.json', import.meta.url));
 const { parse } = requireFrameworkDependency('yaml');
 
+// the listening address of a generated backend whose manifest has no host: loopback
+const DEFAULT_HOST = '127.0.0.1';
+
 const argumentsByName = readArguments(process.argv.slice(2));
 const manifestPath = requireArgument(argumentsByName, '--manifest');
 const outputDirectory = requireArgument(argumentsByName, '--output');
@@ -109,6 +112,9 @@ function validateManifest(manifest, components, appDirectory) {
     if (manifest.backend === 'cpp' && (!Number.isInteger(manifest.port) || manifest.port < 1 || manifest.port > 65535)) {
         throw Error('port must be an integer 1..65535');
     }
+    if (manifest.host !== undefined && (typeof manifest.host !== "string" || manifest.host === "")) {
+        throw Error("host must be a non-empty listening address");
+    }
     if (manifest.shell !== undefined) {
         throw Error('shell is not a manifest field: the application main.jsx selects its shell');
     }
@@ -136,7 +142,7 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, missingC
     const appDirectory = dirname(manifestPath);
     const appName = basename(appDirectory);
     const externalBackend = manifest.backend === 'external';
-    const main = externalBackend ? '' : generatedMain(outputDirectory, components, appName, manifest.port);
+    const main = externalBackend ? '' : generatedMain(outputDirectory, components, appName, manifest.host || DEFAULT_HOST, manifest.port);
     const componentNames = components.map(component => component.name).join(' ');
     const explicitDirectories = [...new Set(components.filter(component => component.explicitDirectory)
         .map(component => component.componentRoot))];
@@ -149,15 +155,19 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, missingC
         '#!/usr/bin/env bash',
         'set -euo pipefail',
         '',
-        `REPOSITORY_DIR=\"${dirname(frameworkDirectory())}\"`,
+        '# the Makefile of the applications directory (the parent of the application directory) builds the application',
+        `APPS_DIR=\"${dirname(appDirectory)}\"`,
         `APP=\"${appName}\"`,
-        `APP_DIR=\"${appDirectory}\"`,
-        'INSTALL_PREFIX=\"$REPOSITORY_DIR/_build/apps-install/$APP\"',
-        'LINK_DIR=\"$HOME/bin\"',
+        'MODE=\"${1:-install}\"',
         '',
-        "printf 'Parameters:\\n\\tAPP=%s\\n\\tREPOSITORY_DIR=%s\\n\\tINSTALL_PREFIX=%s\\n\\tLINK_DIR=%s\\n\\n' \"$APP\" \"$REPOSITORY_DIR\" \"$INSTALL_PREFIX\" \"$LINK_DIR\"",
+        'if [[ \"$MODE\" != \"install\" && \"$MODE\" != \"build\" ]]; then',
+        "    printf '[make_and_install] ERROR: unknown mode \"%s\" (expected: build or install)\\n' \"$MODE\"",
+        '    exit 1',
+        'fi',
         '',
-        'make -C \"$REPOSITORY_DIR/apps\" install APP=\"$APP\" APP_DIR=\"$APP_DIR\" INSTALL_PREFIX=\"$INSTALL_PREFIX\" LINK_DIR=\"$LINK_DIR\"',
+        "printf 'Parameters:\\n\\tMODE=%s\\n\\tAPP=%s\\n\\tAPPS_DIR=%s\\n\\n' \"$MODE\" \"$APP\" \"$APPS_DIR\"",
+        '',
+        'make -C \"$APPS_DIR\" \"$MODE\" APP=\"$APP\"',
         ''
     ].join('\n');
     removeStaleFiles(outputDirectory, new Set(externalBackend ? ['app.cmake'] : ['main.cpp', 'app.cmake']));
@@ -168,14 +178,14 @@ function writeGeneratedFiles(manifestPath, outputDirectory, components, missingC
     writeExecutableIfChanged(resolve(appDirectory, 'make_and_install'), makeAndInstall);
 }
 
-function generatedMain(outputDirectory, components, appName, port) {
+function generatedMain(outputDirectory, components, appName, host, port) {
     const headers = components.map(component => relative(outputDirectory, resolve(component.directory, component.description.backend.cpp.header)));
     const appHeader = relative(outputDirectory, resolve(frameworkDirectory(), 'cpp', 'app.hpp'));
     const registrations = components.map(component => `    ${component.description.backend.cpp.register}(server, root);`).join('\n');
     return `${headers.map(header => `#include "${header}"`).join('\n')}\n#include "${appHeader}"\n#include <httplib.h>\n\n`
-        + `static constexpr int PORT = ${port};\n\n`
+        + `static constexpr const char* HOST = "${host}";\nstatic constexpr int PORT = ${port};\n\n`
         + 'static void registerGeneratedRoutes(httplib::Server& server, const fs::path& root);\n\n'
-        + `int main(int argc, char** argv) {\n    return runApp(argc, argv, "${appName}", PORT, registerGeneratedRoutes);\n}\n\n`
+        + `int main(int argc, char** argv) {\n    return runApp(argc, argv, "${appName}", HOST, PORT, registerGeneratedRoutes);\n}\n\n`
         + `static void registerGeneratedRoutes(httplib::Server& server, const fs::path& root) {\n${registrations}\n}\n`;
 }
 

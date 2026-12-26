@@ -1,14 +1,15 @@
 import { h } from 'preact';
 import { renderApp } from '@app-framework/app.jsx';
 import { SinglePanel } from '@app-framework/shells/single-panel.jsx';
-import { Controller as Commands } from '@components/commands/controller.js';
+import { Controller as ExampleCommands } from '@components/example_commands/controller.js';
 
+// the API component of the external backend
 const API_COMPONENT = 'example';
 
-renderApp(<ExampleFrontend />);
+renderApp(<Frontend />);
 
-function ExampleFrontend() {
+function Frontend() {
     return <SinglePanel>
-        <Commands initialParameters={{component: API_COMPONENT}} />
+        <ExampleCommands initialParameters={{component: API_COMPONENT}} />
     </SinglePanel>;
 }

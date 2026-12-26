@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPOSITORY_DIR="/absolute/path/to/base"
+# the Makefile of the applications directory (the parent of the application directory) builds the application
+APPS_DIR="/home/pavlo/0/partner/pan_tilt/base/apps-framework/_apps_template"
 APP="auto"
-INSTALL_PREFIX="$REPOSITORY_DIR/_build/apps-install/$APP"
-LINK_DIR="$HOME/bin"
 MODE="${1:-install}"
 
 if [[ "$MODE" != "install" && "$MODE" != "build" ]]; then
@@ -12,6 +11,6 @@ if [[ "$MODE" != "install" && "$MODE" != "build" ]]; then
     exit 1
 fi
 
-printf 'Parameters:\n\tMODE=%s\n\tAPP=%s\n\tREPOSITORY_DIR=%s\n\tINSTALL_PREFIX=%s\n\tLINK_DIR=%s\n\n' "$MODE" "$APP" "$REPOSITORY_DIR" "$INSTALL_PREFIX" "$LINK_DIR"
+printf 'Parameters:\n\tMODE=%s\n\tAPP=%s\n\tAPPS_DIR=%s\n\n' "$MODE" "$APP" "$APPS_DIR"
 
-make -C "$REPOSITORY_DIR/apps" "$MODE" APP="$APP" INSTALL_PREFIX="$INSTALL_PREFIX" LINK_DIR="$LINK_DIR"
+make -C "$APPS_DIR" "$MODE" APP="$APP"
