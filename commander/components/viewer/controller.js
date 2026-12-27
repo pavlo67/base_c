@@ -23,6 +23,11 @@ export function Controller({ initialParameters = {} }) {
     const actions = initialParameters.actions || [];
 
     useEffect(() => { saveViewerSettings(settings); }, [settings]);
+    // the displayed object URL is released once the next content is rendered (or on unmount), so only the current file stays in memory
+    useEffect(() => {
+        const source = content.src;
+        return () => { if (source) { URL.revokeObjectURL(source); } };
+    }, [content.src]);
     useEffect(() => { if (initialParameters.directory) { reloadDirectory(initialParameters.directory, 0); } }, [initialParameters.directory]);
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
     useEffect(() => { if (initialParameters.openRequest) { openSelectedFile(initialParameters.openRequest.path); } }, [initialParameters.openRequest]);
@@ -169,21 +174,30 @@ export function Controller({ initialParameters = {} }) {
         await showBlob(blob, URL.createObjectURL(blob));
     }
 
+    // source: an object URL owned by this call; it is released unless it becomes the displayed content
     async function showBlob(blob, source) {
-        const type = blob.type || 'application/octet-stream';
-        const textMode = type.startsWith('text/') || ['application/json', 'application/yaml', 'application/octet-stream'].includes(type) ? 'wrap' : '';
-        const text = textMode ? await blob.text() : '';
-        const transition = ++transitionNumber.current;
-        let dimensions = null;
-        if (type.startsWith('image/')) {
-            dimensions = await new Promise((resolve, reject) => {
-                const image = new Image();
-                image.onload = () => resolve({width: image.naturalWidth, height: image.naturalHeight});
-                image.onerror = reject;
-                image.src = source;
-            });
+        let shown = false;
+        try {
+            const type = blob.type || 'application/octet-stream';
+            const textMode = type.startsWith('text/') || ['application/json', 'application/yaml', 'application/octet-stream'].includes(type) ? 'wrap' : '';
+            const text = textMode ? await blob.text() : '';
+            const transition = ++transitionNumber.current;
+            let dimensions = null;
+            if (type.startsWith('image/')) {
+                dimensions = await new Promise((resolve, reject) => {
+                    const image = new Image();
+                    image.onload = () => resolve({width: image.naturalWidth, height: image.naturalHeight});
+                    image.onerror = () => reject(Error(`Cannot decode image ${blob.name || type}`));
+                    image.src = source;
+                });
+            }
+            if (transition === transitionNumber.current) {
+                setContent({src: source, text, type, textMode: type === 'application/json' && isPrettyJson(text) ? 'pre' : textMode, dimensions});
+                shown = true;
+            }
+        } finally {
+            if (!shown) { URL.revokeObjectURL(source); }
         }
-        if (transition === transitionNumber.current) { setContent({src: source, text, type, textMode: type === 'application/json' && isPrettyJson(text) ? 'pre' : textMode, dimensions}); }
     }
 }
 
