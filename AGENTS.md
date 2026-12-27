@@ -194,3 +194,5 @@ Add concise test logs showing the sequence of steps. Use distinct short prefixes
 ## Дані і аналітика
 
 CSV-файли зберігаємо з розширенням .xls (так їх зручніше відкривати в Calc).
+
+Всі результати досліджень алгоритміки — що і як краще працює — одразу ж зберігаємо в _docs/vision_optimisation, а не в info.md в vision/machina/pan_tilt-піддеревах.
