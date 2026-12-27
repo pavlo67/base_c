@@ -1,27 +1,32 @@
 import { h } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { Path } from '@app-framework/path.jsx';
-import { fileCommands, dialogCommands, dialogKinds } from './commands.js';
+import { CommandBar, DialogFrame, OperationDialog } from '@components/file_operations/view.jsx';
+import { dialogCommands } from '@components/file_operations/commands.js';
+import { markCommands } from './commands.js';
 import './style.css';
 
 export function View({ data, selectedIndex, showingReferences, active, onActivate, onActivateIndex, onMoveSelection, onSelect, onCommandKey,
-    marked, markedSummary, onToggleMark, dialog, onDialogChange, onDialogConfirm, onDialogCancel,
+    onCommand, enabledCommands, marked, markedSummary, onToggleMark, operations, dialogOpen,
+    maskDialog, onMaskDialogChange, onMaskDialogConfirm, onMaskDialogCancel,
     referencesListHeight, onReferenceDividerPointerDown, referenceComponents, referenceParameters }) {
     const section = useRef(null);
     // an activated panel takes the keyboard focus (Tab, a closed viewer, a closed dialog)
-    useEffect(() => { if (active && !dialog && section.current && !section.current.contains(document.activeElement)) { section.current.focus(); } }, [active]);
-    useEffect(() => { if (active && !dialog && section.current) { section.current.focus(); } }, [!dialog]);
+    useEffect(() => { if (active && !dialogOpen && section.current && !section.current.contains(document.activeElement)) { section.current.focus(); } }, [active]);
+    useEffect(() => { if (active && !dialogOpen && section.current) { section.current.focus(); } }, [dialogOpen]);
+    const maskInput = useRef(null);
     const parentOffset = data.path ? 1 : 0;
     const reference = showingReferences ? data.entries[selectedIndex - parentOffset] : null;
     const ReferenceComponent = reference ? referenceComponents[reference.type] : null;
     return (
         <>
             <section class={`nc ${active ? 'nc--active' : ''}`} ref={section} tabIndex={0} onKeyDown={event => {
-                if (dialog && dialogCommands.cancel.keys.includes(event.key)) {
+                if (dialogOpen && dialogCommands.cancel.keys.includes(event.key)) {
                     event.preventDefault();
-                    onDialogCancel();
+                    operations.cancel();
+                    onMaskDialogCancel();
                 }
-                if (!active || dialog) {
+                if (!active || dialogOpen) {
                     return;
                 }
                 if (onCommandKey(event)) {
@@ -65,16 +70,17 @@ export function View({ data, selectedIndex, showingReferences, active, onActivat
                     <section class="reference-details-panel"><ReferenceComponent initialParameters={{...referenceParameters, referenceFilePath: data.path, reference}} /></section>
                 </section>}
                 {markedSummary && <div class="nc__summary">{markedSummary}</div>}
-                {active && <footer class="nc__commands">
-                    {Object.entries(fileCommands).map(([name, command]) => <span key={name}
-                        class={`nc__command ${command.enabled ? '' : 'nc__command--disabled'}`}
-                        title={`${command.label} (${command.key})`}
-                        onClick={() => { if (command.enabled) { onCommandKey({code: command.keys[0]}); } }}>
-                        <span class="nc__command-key">{command.key}</span>
-                        <span class="nc__command-label">{command.label}</span>
-                    </span>)}
-                </footer>}
-                {dialog && <Dialog dialog={dialog} items={dialog.items} onChange={onDialogChange} onConfirm={onDialogConfirm} onCancel={onDialogCancel} />}
+                {active && <CommandBar enabled={enabledCommands} onCommand={onCommand} />}
+                <OperationDialog operations={operations} />
+                {maskDialog && <DialogFrame title={markCommands[maskDialog.kind].title} confirmLabel={markCommands[maskDialog.kind].button} focusRef={maskInput}
+                    onConfirm={onMaskDialogConfirm} onCancel={onMaskDialogCancel}>
+                    <label class="operations-dialog__text">Mask:</label>
+                    <input ref={maskInput} class="operations-dialog__input" value={maskDialog.value}
+                        onInput={event => onMaskDialogChange({value: event.currentTarget.value})} />
+                    <label class="operations-dialog__choice">
+                        <input type="checkbox" checked={maskDialog.filesOnly} onChange={event => onMaskDialogChange({filesOnly: event.currentTarget.checked})} /> Files only
+                    </label>
+                </DialogFrame>}
             </section>
         </>
     );
@@ -93,65 +99,3 @@ export function View({ data, selectedIndex, showingReferences, active, onActivat
     }
 }
 
-// a modal dialog over the panel: Enter confirms, Escape cancels; its keys do not reach the panel, the panels shell or the viewer
-function Dialog({ dialog, items, onChange, onConfirm, onCancel }) {
-    const kind = dialogKinds[dialog.kind];
-    const focused = useRef(null);
-    // focus on opening and again after a failed run (its disabled controls had lost the focus)
-    useEffect(() => { if (!dialog.running) { focused.current?.focus(); focused.current?.select?.(); } }, [dialog.kind, dialog.running]);
-    const subject = items.length === 1 ? `"${items[0]}"` : `${items.length} items`;
-    const directories = dialog.kind === 'remove' ? dialog.directoryCount : 0;
-    // a press outside the dialog keeps the focus inside it
-    return <div class="nc__dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); } }}>
-        <div class={`nc__dialog ${dialog.kind === 'remove' ? 'nc__dialog--danger' : ''}`} onKeyDown={event => {
-            event.stopPropagation();
-            if (dialogCommands.confirm.keys.includes(event.key)) {
-                // Enter on a focused button presses that button (Cancel cancels), elsewhere it confirms
-                event.preventDefault();
-                if (event.target.tagName === 'BUTTON') {
-                    event.target.click();
-                } else {
-                    onConfirm();
-                }
-            } else if (dialogCommands.cancel.keys.includes(event.key)) {
-                event.preventDefault();
-                onCancel();
-            }
-        }}>
-            <div class="nc__dialog-title">{kind.title}</div>
-            {(dialog.kind === 'copy' || dialog.kind === 'move') && <>
-                <label class="nc__dialog-text">{kind.title} {subject} to:</label>
-                <input ref={focused} class="nc__dialog-input" value={dialog.value} disabled={dialog.running}
-                    onInput={event => onChange({value: event.currentTarget.value})} />
-            </>}
-            {dialog.kind === 'remove' && <div class="nc__dialog-text">
-                Delete {subject}{directories ? ` (${directories === 1 && items.length === 1 ? 'a directory' : `${directories} ${directories === 1 ? 'directory' : 'directories'}`} with all contents)` : ''}?
-            </div>}
-            {dialog.kind === 'create' && <>
-                <div class="nc__dialog-choice">
-                    {['directory', 'file'].map(createKind => <label key={createKind}>
-                        <input type="radio" name="nc-create-kind" checked={dialog.createKind === createKind} disabled={dialog.running}
-                            onChange={() => onChange({createKind})} /> {createKind === 'directory' ? 'Directory' : 'File'}
-                    </label>)}
-                </div>
-                <label class="nc__dialog-text">Name:</label>
-                <input ref={focused} class="nc__dialog-input" value={dialog.value} disabled={dialog.running}
-                    onInput={event => onChange({value: event.currentTarget.value})} />
-            </>}
-            {(dialog.kind === 'markByMask' || dialog.kind === 'unmarkByMask') && <>
-                <label class="nc__dialog-text">Mask:</label>
-                <input ref={focused} class="nc__dialog-input" value={dialog.value}
-                    onInput={event => onChange({value: event.currentTarget.value})} />
-                <label class="nc__dialog-choice">
-                    <input type="checkbox" checked={dialog.filesOnly} onChange={event => onChange({filesOnly: event.currentTarget.checked})} /> Files only
-                </label>
-            </>}
-            {dialog.progress && dialog.running && <div class="nc__dialog-text">{dialog.progress}</div>}
-            {dialog.error && <div class="nc__dialog-error">{dialog.error}</div>}
-            <div class="nc__dialog-buttons">
-                <button ref={dialog.kind === 'remove' ? focused : null} disabled={dialog.running} onClick={onConfirm}>{kind.button}</button>
-                <button disabled={dialog.running} onClick={onCancel}>{dialogCommands.cancel.label}</button>
-            </div>
-        </div>
-    </div>;
-}

@@ -49,39 +49,3 @@ endpoints:
                     baseRef: {type: string}
                     refStart: {type: string}
                     refFinish: {type: string}
-  POST /copy:
-    body:
-      type: object
-      required: [source, target]
-      additionalProperties: false
-      properties:
-        source: {type: string}
-        target: {type: string}
-    response: {type: object, required: [path], additionalProperties: false, properties: {path: {type: string}}}
-  POST /move:
-    body:
-      type: object
-      required: [source, target]
-      additionalProperties: false
-      properties:
-        source: {type: string}
-        target: {type: string}
-    response: {type: object, required: [path], additionalProperties: false, properties: {path: {type: string}}}
-  POST /create:
-    body:
-      type: object
-      required: [directory, name, kind]
-      additionalProperties: false
-      properties:
-        directory: {type: string}
-        name: {type: string}
-        kind: {enum: [directory, file]}
-    response: {type: object, required: [path], additionalProperties: false, properties: {path: {type: string}}}
-  POST /delete:
-    body:
-      type: object
-      required: [path]
-      additionalProperties: false
-      properties:
-        path: {type: string}
-    response: {type: object, required: [path], additionalProperties: false, properties: {path: {type: string}}}

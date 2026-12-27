@@ -1,5 +1,6 @@
 #include "files/model.hpp"
 #include "viewer/model.hpp"
+#include "file_operations/model.hpp"
 #include "app.hpp"
 
 #include <httplib.h>
@@ -16,4 +17,5 @@ int main(int argc, char** argv) {
 static void registerVRoutes(httplib::Server& server, const fs::path& root) {
     register_files(server, root);
     register_viewer(server, root);
+    register_file_operations(server, root);
 }

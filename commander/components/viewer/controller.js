@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { get, url } from '@app-framework/http.js';
 import { imageNavigationCommands, viewerSettingsCommands, viewerPanelCommands } from './commands.js';
+import { useFileOperations } from '@components/file_operations/controller.js';
 import { View } from './view.jsx';
 
 const SETTINGS_STORAGE_KEY = 'viewer.settings';
@@ -21,6 +22,10 @@ export function Controller({ initialParameters = {} }) {
     const transitionNumber = useRef(0);
     const actionRunning = useRef(false);
     const actions = initialParameters.actions || [];
+    // the file operations act on the current file of a server directory (not on a local file); create puts an entry beside it
+    const currentPath = currentFilePath();
+    const operations = useFileOperations({directory: currentPath ? parentPath(currentPath) : '', otherDirectory: initialParameters.otherDirectory,
+        showError: setError, onDone: onOperationDone});
 
     useEffect(() => { saveViewerSettings(settings); }, [settings]);
     // the displayed object URL is released once the next content is rendered (or on unmount), so only the current file stays in memory
@@ -32,9 +37,16 @@ export function Controller({ initialParameters = {} }) {
     useEffect(() => { if (initialParameters.selectedViewerPath) { openSelectedFile(initialParameters.selectedViewerPath); } }, [initialParameters.selectedViewerPath]);
     useEffect(() => { if (initialParameters.openRequest) { openSelectedFile(initialParameters.openRequest.path); } }, [initialParameters.openRequest]);
     useEffect(() => { if (initialParameters.viewerReplacement) { replaceList(initialParameters.viewerReplacement); } }, [initialParameters.viewerReplacement]);
+    useEffect(() => { if (initialParameters.refreshRequest) { refreshList(); } }, [initialParameters.refreshRequest]);
     useEffect(() => {
         const onKeyDown = event => {
-            if (!initialParameters.active) { return; }
+            if (!initialParameters.active || operations.dialog) { return; }
+            const operation = operations.commandOf(event);
+            if (operation && operationsEnabled()[operation.name]) {
+                event.preventDefault();
+                runOperation(operation.name, operation.quick);
+                return;
+            }
             if (initialParameters.onClose && viewerPanelCommands.close.keys.includes(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
                 event.preventDefault();
                 initialParameters.onClose();
@@ -60,11 +72,71 @@ export function Controller({ initialParameters = {} }) {
         };
         addEventListener('keydown', onKeyDown);
         return () => removeEventListener('keydown', onKeyDown);
-    }, [data, index, initialParameters.active, initialParameters.onClose, actions, content, settings, viewport]);
+    }, [data, index, initialParameters.active, initialParameters.onClose, actions, content, settings, viewport, operations]);
 
     return h(View, {data, index, error, content, actions, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate,
         onAction: runAction, kind: contentKind(content), settings, scale: currentScale(), textMode: settings.textWrap === 'auto' ? content.textMode : settings.textWrap,
-        onSetting: applySetting, onViewportResize: setViewport, onClose: initialParameters.onClose, active: initialParameters.active});
+        onSetting: applySetting, onViewportResize: setViewport, onClose: initialParameters.onClose, active: initialParameters.active,
+        operations, enabledCommands: operationsEnabled(), onCommand: runOperation});
+
+    // F3 and F4 are not viewer commands
+    function operationsEnabled() {
+        return currentPath ? {copy: true, move: true, create: true, remove: true} : {};
+    }
+
+    function runOperation(name, quick) {
+        if (currentPath && operationsEnabled()[name]) {
+            operations.start(name, [{name: currentPath.slice(currentPath.lastIndexOf('/') + 1), path: currentPath, directory: false}], quick);
+        }
+    }
+
+    // after an operation the directory is reread at the same index (a moved or deleted file gives way to the next one);
+    // a replaced list (data.path is empty) just drops a moved or deleted item
+    async function onOperationDone({ kind, targetPath }) {
+        let shownPath = currentPath;
+        if (data.path) {
+            shownPath = await reloadDirectory(parentPath(currentPath), index);
+        } else if (kind === 'move' || kind === 'remove') {
+            const images = data.images.filter((item, itemIndex) => itemIndex !== index);
+            const nextIndex = Math.max(0, Math.min(index, images.length - 1));
+            setData({...data, images});
+            setIndex(nextIndex);
+            shownPath = images[nextIndex]?.path || '';
+            if (shownPath) {
+                await showRemoteFile(shownPath).catch(failure => setError(failure.message));
+            } else {
+                clearContent();
+            }
+        }
+        initialParameters.onChanged?.({targetPath, currentPath: shownPath});
+    }
+
+    // rereads the directory shown after a change made elsewhere: the current file stays, or the file at its place is shown (and reported)
+    async function refreshList() {
+        if (!data.path) { return; }
+        try {
+            const current = data.images[index];
+            const nextData = await get('viewer', 'list', {path: data.path});
+            const kept = nextData.images.indexOf(current);
+            const nextIndex = kept >= 0 ? kept : Math.max(0, Math.min(index, nextData.images.length - 1));
+            setData(nextData);
+            setIndex(nextIndex);
+            if (kept >= 0) { return; }
+            if (nextData.images.length) {
+                const path = `${nextData.path}/${nextData.images[nextIndex]}`;
+                await showRemoteFile(path);
+                initialParameters.onFileChange?.(path);
+            } else {
+                clearContent();
+            }
+        } catch (failure) { setError(failure.message); }
+    }
+
+    function currentFilePath() {
+        const item = data.images[index];
+        if (!item) { return ''; }
+        return item.path || (data.path ? `${data.path}/${item}` : '');
+    }
 
     function applySetting(name) {
         // limits never reverse the zoom direction (a fitted tiny image may already exceed MAXIMUM_ZOOM)
@@ -108,13 +180,15 @@ export function Controller({ initialParameters = {} }) {
             const nextIndex = Math.max(0, Math.min(preferredIndex, nextData.images.length - 1));
             setData(nextData);
             setIndex(nextIndex);
-            if (nextData.images.length) {
-                await showRemoteFile(`${nextData.path}/${nextData.images[nextIndex]}`);
-            } else {
-                clearContent();
-            }
             setError('');
+            if (nextData.images.length) {
+                const path = `${nextData.path}/${nextData.images[nextIndex]}`;
+                await showRemoteFile(path);
+                return path;
+            }
+            clearContent();
         } catch (failure) { setError(failure.message); }
+        return '';
     }
 
     function clearContent() {
@@ -212,6 +286,11 @@ export function Controller({ initialParameters = {} }) {
             if (!shown) { URL.revokeObjectURL(source); }
         }
     }
+}
+
+function parentPath(path) {
+    const separator = path.lastIndexOf('/');
+    return separator <= 0 ? '/' : path.slice(0, separator);
 }
 
 function contentKind(content) {

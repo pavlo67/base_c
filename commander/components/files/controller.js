@@ -1,8 +1,9 @@
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
-import { get, post } from '@app-framework/http.js';
+import { get } from '@app-framework/http.js';
 import { MessagesProvider, useMessages } from '@app-framework/messages.jsx';
-import { fileCommands, markCommands, dialogKinds } from './commands.js';
+import { useFileOperations } from '@components/file_operations/controller.js';
+import { markCommands } from './commands.js';
 import { View } from './view.jsx';
 
 export function Controller({ initialParameters = {} }) {
@@ -15,16 +16,23 @@ function FilesController({ initialParameters }) {
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [referencesListHeight, setReferencesListHeight] = useState(33);
     const [marked, setMarked] = useState(() => new Set());
-    // {kind (a dialogKinds key), items (names), value, filesOnly, createKind, progress, error, running} or null
-    const [dialog, setDialog] = useState(null);
+    // the mark / unmark by mask dialog: {kind (a markCommands key), value, filesOnly} or null
+    const [maskDialog, setMaskDialog] = useState(null);
     const { error: showError } = useMessages();
+    const operations = useFileOperations({directory: data.path, otherDirectory: initialParameters.otherDirectory, showError, onDone: onOperationDone});
 
     useEffect(() => {
         open(initialParameters.path || '');
     }, []);
     useEffect(() => { if (initialParameters.openRequest) { open(initialParameters.openRequest.path); } }, [initialParameters.openRequest]);
     useEffect(() => { if (initialParameters.selectRequest) { selectPath(initialParameters.selectRequest.path); } }, [initialParameters.selectRequest]);
-    useEffect(() => { if (initialParameters.refreshRequest && data.path && !showingReferences) { reload(selectedName(), []); } }, [initialParameters.refreshRequest]);
+    // refreshRequest: {selects: [paths]}; a path of the directory shown becomes the selection
+    useEffect(() => {
+        if (initialParameters.refreshRequest && data.path && !showingReferences) {
+            const selected = (initialParameters.refreshRequest.selects || []).find(path => parentPath(path) === data.path);
+            reload(selected ? selected.slice(selected.lastIndexOf('/') + 1) : selectedName(), []);
+        }
+    }, [initialParameters.refreshRequest]);
 
     const onReferenceDividerPointerDown = useCallback(event => {
         event.preventDefault();
@@ -52,13 +60,20 @@ function FilesController({ initialParameters }) {
         onMoveSelection: moveSelection,
         onSelect: selectIndex,
         onCommandKey: runCommandKey,
+        onCommand: runCommand,
+        enabledCommands: showingReferences ? {} : {view: true, copy: true, move: true, create: true, remove: true},
         marked,
         markedSummary: markedSummary(),
         onToggleMark: toggleMark,
-        dialog,
-        onDialogChange: patch => setDialog(current => current && {...current, ...patch}),
-        onDialogConfirm: confirmDialog,
-        onDialogCancel: () => { if (!dialog?.running) { setDialog(null); } },
+        operations,
+        dialogOpen: Boolean(operations.dialog || maskDialog),
+        maskDialog,
+        onMaskDialogChange: patch => setMaskDialog(current => current && {...current, ...patch}),
+        onMaskDialogConfirm: () => {
+            applyMask(maskDialog.value, maskDialog.filesOnly, maskDialog.kind === 'markByMask');
+            setMaskDialog(null);
+        },
+        onMaskDialogCancel: () => setMaskDialog(null),
         referencesListHeight,
         onReferenceDividerPointerDown,
         referenceComponents: initialParameters.referenceComponents || {},
@@ -195,30 +210,21 @@ function FilesController({ initialParameters }) {
 
     // returns true when the key event is a command handled here
     function runCommandKey(event) {
-        if (event.ctrlKey || event.altKey || event.metaKey) {
-            return false;
+        const command = operations.commandOf(event);
+        const markCommand = event.ctrlKey || event.altKey || event.metaKey ? null : Object.entries(markCommands).find(([, item]) => item.keys.includes(event.key));
+        if (command && command.name !== 'edit') {
+            runCommand(command.name, command.quick);
+            return true;
         }
-        const command = Object.entries(fileCommands).find(([, item]) => item.enabled && item.keys.includes(event.code));
-        const markCommand = Object.entries(markCommands).find(([, item]) => item.keys.includes(event.key));
-        if (!command && !markCommand) {
+        if (!markCommand) {
             return false;
         }
         if (showingReferences) {
             return true;
         }
-        const name = command ? command[0] : markCommand[0];
-        if (name === 'view' && viewablePath(selectedIndex)) {
-            activateIndex(selectedIndex, false);
-        } else if (name === 'copy' || name === 'move' || name === 'remove') {
-            const items = operationItems();
-            if (items.length) {
-                const directoryCount = data.entries.filter(entry => entry.directory && items.includes(entry.name)).length;
-                setDialog({kind: name, items, directoryCount, value: name === 'remove' ? '' : initialParameters.otherDirectory || data.path});
-            }
-        } else if (name === 'create') {
-            setDialog({kind: name, items: [], value: '', createKind: 'directory'});
-        } else if (name === 'markByMask' || name === 'unmarkByMask') {
-            setDialog({kind: name, items: [], value: '*', filesOnly: true});
+        const name = markCommand[0];
+        if (name === 'markByMask' || name === 'unmarkByMask') {
+            setMaskDialog({kind: name, value: '*', filesOnly: true});
         } else if (name === 'toggle') {
             toggleMark(selectedIndex);
             moveSelection(1);
@@ -227,6 +233,26 @@ function FilesController({ initialParameters }) {
                 .concat([...current].filter(item => data.entries.some(entry => entry.directory && entry.name === item)))));
         }
         return true;
+    }
+
+    // a bottom bar command (also from its keys); quick: Ctrl, without a dialog
+    function runCommand(name, quick) {
+        if (showingReferences) {
+            return;
+        }
+        if (name === 'view') {
+            if (viewablePath(selectedIndex)) {
+                activateIndex(selectedIndex, false);
+            }
+        } else if (name !== 'edit') {
+            operations.start(name, operationItems(), quick);
+        }
+    }
+
+    // after an operation: the selection stays at its place (the next entry, when the selected one is gone); a new entry becomes the selection
+    async function onOperationDone({ kind, processed, targetPath }) {
+        await reload(kind === 'create' ? targetPath.slice(targetPath.lastIndexOf('/') + 1) : selectedName(), processed);
+        initialParameters.onChanged?.({targetPath});
     }
 
     function toggleMark(index) {
@@ -243,14 +269,11 @@ function FilesController({ initialParameters }) {
         });
     }
 
-    // the marked names in the listing order, otherwise the selected entry ('..' is never an item)
+    // the marked entries in the listing order, otherwise the selected entry ('..' is never an item)
     function operationItems() {
-        const markedNames = data.entries.filter(entry => marked.has(entry.name)).map(entry => entry.name);
-        if (markedNames.length) {
-            return markedNames;
-        }
-        const name = selectedName();
-        return name ? [name] : [];
+        const markedEntries = data.entries.filter(entry => marked.has(entry.name));
+        const entries = markedEntries.length ? markedEntries : data.entries.filter(entry => entry.name === selectedName());
+        return entries.map(entry => ({name: entry.name, path: [data.path, entry.name].filter(Boolean).join('/'), directory: entry.directory}));
     }
 
     function selectedName() {
@@ -266,20 +289,6 @@ function FilesController({ initialParameters }) {
         return `${size} bytes in ${entries.length} marked ${entries.length === 1 ? 'item' : 'items'}`;
     }
 
-    async function confirmDialog() {
-        if (!dialog || dialog.running) {
-            return;
-        }
-        if (dialog.kind === 'markByMask' || dialog.kind === 'unmarkByMask') {
-            applyMask(dialog.value, dialog.filesOnly, dialog.kind === 'markByMask');
-            setDialog(null);
-        } else if (dialog.kind === 'create') {
-            await createEntry();
-        } else {
-            await runItemsOperation();
-        }
-    }
-
     function applyMask(mask, filesOnly, mark) {
         const expression = maskExpression(mask);
         const names = data.entries.filter(entry => !(filesOnly && entry.directory) && expression.test(entry.name)).map(entry => entry.name);
@@ -288,61 +297,6 @@ function FilesController({ initialParameters }) {
             names.forEach(name => mark ? next.add(name) : next.delete(name));
             return next;
         });
-    }
-
-    async function createEntry() {
-        const name = dialog.value.trim();
-        if (!name) {
-            setDialog({...dialog, error: 'A name is required'});
-            return;
-        }
-        try {
-            setDialog({...dialog, running: true, error: ''});
-            await post('files', 'create', {directory: data.path, name, kind: dialog.createKind});
-            setDialog(null);
-            await reload(name, []);
-            initialParameters.onChanged?.();
-        } catch (failure) {
-            setDialog({...dialog, running: false, error: failure.message});
-        }
-    }
-
-    // copy, move, remove: one request per item; the first failure stops the operation and stays in the dialog
-    async function runItemsOperation() {
-        const kind = dialogKinds[dialog.kind];
-        const items = dialog.items;
-        const typed = dialog.value.trim();
-        const target = typed.startsWith('/') ? typed : [data.path, typed].filter(Boolean).join('/');
-        const processed = [];
-        let failureMessage = '';
-        setDialog({...dialog, running: true, error: '', progress: `0/${items.length}`});
-        try {
-            if (dialog.kind !== 'remove' && !typed) {
-                throw Error('A target is required');
-            }
-            if (dialog.kind !== 'remove' && items.length > 1) {
-                await get('files', 'list', {path: target}).catch(() => { throw Error(`Not a directory: ${target}`); });
-            }
-            for (const name of items) {
-                const source = [data.path, name].filter(Boolean).join('/');
-                await post('files', kind.endpoint, dialog.kind === 'remove' ? {path: source} : {source, target});
-                processed.push(name);
-                setDialog(current => current && {...current, progress: `${processed.length}/${items.length}`});
-            }
-        } catch (failure) {
-            failureMessage = processed.length || items.length > 1 ? `${kind.past} ${processed.length} of ${items.length}: ${failure.message}` : failure.message;
-        }
-        if (failureMessage) {
-            const remaining = items.filter(name => !processed.includes(name));
-            const directoryCount = data.entries.filter(entry => entry.directory && remaining.includes(entry.name)).length;
-            setDialog(current => current && {...current, items: remaining, directoryCount, running: false, error: failureMessage});
-        } else {
-            setDialog(null);
-        }
-        if (processed.length) {
-            await reload(selectedName(), processed);
-            initialParameters.onChanged?.();
-        }
     }
 
     function viewablePath(index) {
