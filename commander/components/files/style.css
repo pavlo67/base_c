@@ -47,6 +47,7 @@
     outline: none;
 }
 
+
 .nc .openable {
     color: #ffff00;
 }
@@ -93,4 +94,156 @@
     font-size: .75em;
     background: #fff;
     color: #000;
+}
+
+.nc__list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+.nc__commands {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #aaffff;
+    font-size: 13px;
+}
+
+.nc__command {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    background: #00aaaa;
+    color: #000;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.nc__command--disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.nc__command-key {
+    color: #fff;
+    font-weight: bold;
+}
+
+.nc__command-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nc table {
+    user-select: none;
+}
+
+/* marked entries (Insert, +, *, Shift+click) */
+.nc tr.marked,
+.nc tr.marked .openable {
+    color: #ffff00;
+}
+
+/* an inactive panel marks the selected row by its text only (after the marks, so that it wins) */
+.nc:not(.nc--active) tr.selected,
+.nc:not(.nc--active) tr.selected .openable,
+.nc:not(.nc--active) tr.selected .reference-details {
+    background: none;
+    color: #ff80c0;
+}
+
+.nc__summary {
+    flex: none;
+    padding-top: 6px;
+    border-top: 1px solid #aaffff;
+    color: #ffff00;
+    font-size: 13px;
+}
+
+.nc__dialog-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 15%;
+    background: #0006;
+}
+
+.nc__dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(90%, 560px);
+    padding: 10px 14px 14px;
+    background: #aaaaaa;
+    color: #000;
+    border: 3px double #fff;
+    box-shadow: 6px 6px 0 #000a;
+}
+
+.nc__dialog--danger {
+    background: #aa0000;
+    color: #fff;
+}
+
+.nc__dialog-title {
+    text-align: center;
+    font-weight: bold;
+}
+
+.nc__dialog-text {
+    overflow-wrap: anywhere;
+}
+
+.nc__dialog-input {
+    width: 100%;
+    background: #00aaaa;
+    color: #000;
+    border: none;
+    font: inherit;
+}
+
+.nc__dialog-choice {
+    display: flex;
+    gap: 20px;
+}
+
+.nc__dialog-error {
+    color: #fff;
+    background: #aa0000;
+    padding: 2px 6px;
+    overflow-wrap: anywhere;
+}
+
+.nc__dialog--danger .nc__dialog-error {
+    background: #550000;
+}
+
+.nc__dialog-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 4px;
+}
+
+.nc__dialog-buttons button {
+    font: inherit;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+    color: #000;
+}
+
+.nc__dialog-buttons button:focus {
+    background: #00aaaa;
+    outline: none;
 }

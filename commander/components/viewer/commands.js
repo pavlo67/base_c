@@ -14,3 +14,8 @@ export const viewerSettingsCommands = {
     interpolation: {kind: 'image', keys: ['KeyI'], icon: '▦', label: 'Interpolation: pixelated / smooth (I)'},
     textWrap: {kind: 'text', keys: ['KeyW'], icon: '↵', label: 'Text wrap: auto / wrap / no wrap (W)'}
 };
+
+// shown and handled only when the viewer has a closing callback
+export const viewerPanelCommands = {
+    close: {keys: ['Escape'], icon: '✕', label: 'Close (Esc)'}
+};

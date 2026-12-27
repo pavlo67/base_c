@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { get, url } from '@app-framework/http.js';
-import { imageNavigationCommands, viewerSettingsCommands } from './commands.js';
+import { imageNavigationCommands, viewerSettingsCommands, viewerPanelCommands } from './commands.js';
 import { View } from './view.jsx';
 
 const SETTINGS_STORAGE_KEY = 'viewer.settings';
@@ -35,6 +35,11 @@ export function Controller({ initialParameters = {} }) {
     useEffect(() => {
         const onKeyDown = event => {
             if (!initialParameters.active) { return; }
+            if (initialParameters.onClose && viewerPanelCommands.close.keys.includes(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                event.preventDefault();
+                initialParameters.onClose();
+                return;
+            }
             const command = Object.entries(imageNavigationCommands).find(([, item]) => item.keys.includes(event.code));
             if (command) {
                 event.preventDefault();
@@ -55,11 +60,11 @@ export function Controller({ initialParameters = {} }) {
         };
         addEventListener('keydown', onKeyDown);
         return () => removeEventListener('keydown', onKeyDown);
-    }, [data, index, initialParameters.active, actions, content, settings, viewport]);
+    }, [data, index, initialParameters.active, initialParameters.onClose, actions, content, settings, viewport]);
 
     return h(View, {data, index, error, content, actions, pickerEnabled: data.pickerEnabled !== false, onOpenFile: openLocalFile, onNavigate: navigate,
         onAction: runAction, kind: contentKind(content), settings, scale: currentScale(), textMode: settings.textWrap === 'auto' ? content.textMode : settings.textWrap,
-        onSetting: applySetting, onViewportResize: setViewport});
+        onSetting: applySetting, onViewportResize: setViewport, onClose: initialParameters.onClose, active: initialParameters.active});
 
     function applySetting(name) {
         // limits never reverse the zoom direction (a fitted tiny image may already exceed MAXIMUM_ZOOM)
@@ -122,6 +127,13 @@ export function Controller({ initialParameters = {} }) {
             const separator = path.lastIndexOf('/');
             const directory = separator <= 0 ? '/' : path.slice(0, separator);
             const name = path.slice(separator + 1);
+            const listedIndex = directory === data.path ? data.images.indexOf(name) : -1;
+            if (listedIndex >= 0) {
+                setIndex(listedIndex);
+                await showRemoteFile(path);
+                setError('');
+                return;
+            }
             const nextData = await get('viewer', 'list', {path: directory});
             setData(nextData);
             setIndex(Math.max(0, nextData.images.indexOf(name)));
@@ -156,6 +168,7 @@ export function Controller({ initialParameters = {} }) {
         showRemoteFile(path).then(() => {
             setIndex(next);
             initialParameters.onIndexChange?.(data.seriesKey, item.key || item.name || item);
+            initialParameters.onFileChange?.(path);
         }).catch(failure => setError(failure.message));
     }
 

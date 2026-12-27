@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { imageNavigationCommands, viewerSettingsCommands } from './commands.js';
+import { imageNavigationCommands, viewerSettingsCommands, viewerPanelCommands } from './commands.js';
 import { Path } from '@app-framework/path.jsx';
 import './style.css';
 
@@ -7,9 +7,13 @@ const SMOOTH_ICON = '◍';
 const TEXT_WRAP_LABELS = {auto: 'auto', wrap: 'wrap', pre: 'no wrap'};
 
 export function View({ data, index, error, content, actions, pickerEnabled, onOpenFile, onNavigate, onAction, kind, settings, scale, textMode, onSetting,
-    onViewportResize }) {
+    onViewportResize, onClose, active }) {
+    const root = useRef(null);
+    // an activated viewer takes the keyboard focus, so that the panels shell keeps receiving Tab
+    useEffect(() => { if (active && root.current && !root.current.contains(document.activeElement)) { root.current.focus(); } }, [active]);
     const settingsCommands = Object.entries(viewerSettingsCommands).filter(([, command]) => command.kind === kind);
-    return <div class="viewer">
+    return <div class={`viewer ${onClose ? 'viewer--closable' : ''}`} ref={root} tabIndex={-1}>
+        {onClose && <button class="viewer-close" title={viewerPanelCommands.close.label} onClick={onClose}>{viewerPanelCommands.close.icon}</button>}
         <header>
             {pickerEnabled && <input type="file" onChange={event => onOpenFile(event.currentTarget.files[0])} />}
             <button disabled={!data.images.length} onClick={() => onNavigate('first')}>{imageNavigationCommands.first.label}</button>

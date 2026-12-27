@@ -1,7 +1,9 @@
 .viewer {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
+    outline: none;
 }
 
 .viewer > header {
@@ -81,4 +83,16 @@
 
 .viewer-image--pixelated {
     image-rendering: pixelated;
+}
+
+.viewer--closable > header:first-of-type {
+    padding-right: 2.6em;
+}
+
+.viewer-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 2.2em;
+    padding: 2px 6px;
 }
