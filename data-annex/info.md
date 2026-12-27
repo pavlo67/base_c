@@ -91,10 +91,10 @@
   - Один Subtree на потік. Для сервісу це означає окреме з'єднання на кожен робочий потік.
 
 
-8. консольна утиліта annex (apps/annex)
+8. консольна утиліта anx (apps/anx)
 
-  - встановлення: apps/annex/make_and_install (його запускає і загальний install у корені репо) — збирає ціль annex у _build,
-    ставить її в _build/apps-install/annex і робить symlink ~/bin/annex; make_and_install build — лише збірка;
+  - встановлення: apps/anx/make_and_install (його запускає і загальний install у корені репо) — збирає ціль anx у _build,
+    ставить її в _build/apps-install/anx і робить symlink ~/bin/anx; make_and_install build — лише збірка;
   - шляхи в аргументах — відносно поточного каталогу (або абсолютні); піддерево — найближче вище від --dir (дефолт ".");
     шаблони правил і --pattern слід брати в лапки, щоб їх не розгорнув shell;
   - ls [DIR] [-r] [--full] [--ref SUBTREE]... — лістинг каталогу (з -r — з підкаталогами); замінив команди scan і classify:
@@ -104,6 +104,7 @@
       наприкінці — зниклі зареєстровані файли каталогу (missing) і підсумок;
       каталог, покритий правилом, — один рядок (у нього заходимо лише заради зареєстрованих файлів);
       кандидати на переїзд шукаються лише серед файлів лістингу: для повної картини — ls -r у корені піддерева;
+      фільтри -u -s -g -m -n -o (див. apps/anx/info.md); "---" перед підсумком;
       --ref — порівняти нові файли ще й з записами иншого піддерева (наприклад, на иншому диску), включно з вилученими;
   - add PATH... [--tag T=V]... — реєстрація файлів;
   - add --pattern TEMPLATE [DIR] [--dry-run] [--tag T=V]... — реєстрація за шаблоном (синтаксис правил: без "/" — ім'я файлу
@@ -112,13 +113,13 @@
     запам'ятовується як запис deleted (щоб його копії далі розпізнавались як deleted_copy); копія вже вилученого
     вилучається без нового запису; вилучити файл без запам'ятовування — звичайним rm операційної системи;
   - rule-add TEMPLATE [--scope match|container] [--kind description|derived|foreign|remains] [--priority N], rules, rule-rm ID;
-  - verify, info, find, tag/untag, touch, replace, mark, relocate, mv, transfer, original, pending, recover — див. annex --help.
+  - verify, info, find, tag/untag, touch, replace, mark, relocate, mv, transfer, original, pending, recover — див. anx --help.
 
   приклади:
-      annex rule-add '*.FCBack' --kind remains           # *.FCBack -> non_register.remains на будь-якій глибині
-      annex add --pattern '*.mp4' --dry-run              # які *.mp4 з поточного каталогу і нижче будуть зареєстровані
-      annex add --pattern '*.mp4' --tag source=cam       # зареєструвати їх
-      annex add --pattern 'video/**/*.mp4'               # лише під video/
-      annex ls -r                                        # усе піддерево від поточного каталогу
-      annex ls --ref /media/disk2/data                   # нові файли тут проти записів піддерева на иншому диску
-      annex rm junk.bin                                  # вилучити і запам'ятати як deleted
+      anx rule-add '*.FCBack' --kind remains           # *.FCBack -> non_register.remains на будь-якій глибині
+      anx add --pattern '*.mp4' --dry-run              # які *.mp4 з поточного каталогу і нижче будуть зареєстровані
+      anx add --pattern '*.mp4' --tag source=cam       # зареєструвати їх
+      anx add --pattern 'video/**/*.mp4'               # лише під video/
+      anx ls -r                                        # усе піддерево від поточного каталогу
+      anx ls --ref /media/disk2/data                   # нові файли тут проти записів піддерева на иншому диску
+      anx rm junk.bin                                  # вилучити і запам'ятати як deleted

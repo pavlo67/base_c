@@ -1,4 +1,4 @@
-// annex: the console utility of the local data subtree (data-annex).
+// anx: the console utility of the local data subtree (data-annex).
 // Paths are given relative to the current directory (or absolute); the subtree is the nearest one above --dir.
 
 #include <cstdio>
@@ -22,10 +22,12 @@ using namespace annex;
 
 namespace {
     constexpr const char* USAGE =
-        "usage: annex COMMAND [ARGS] [OPTIONS]\n"
+        "usage: anx COMMAND [ARGS] [OPTIONS]\n"
         "  init [DIR]                       create a subtree (records of the parent subtree move into it)\n"
-        "  ls [DIR] [-r] [--full] [--ref SUBTREE]...\n"
-        "                                   every file with its class, state, rule, likeness to records\n"
+        "  ls [DIR] [-r] [--full] [--ref SUBTREE]... [-u] [-s] [-g] [-m] [-n] [-o]\n"
+        "                                   every file with its class, state, rule, likeness to records;\n"
+        "                                   only: -u unknown, -s similar, -g registered, -m missing,\n"
+        "                                   -n non-register (by rules), -o other\n"
         "  add PATH... [--tag T=V]...       register files\n"
         "  add --pattern TEMPLATE [DIR] [--dry-run] [--tag T=V]...\n"
         "                                   register the unknown files that match (the rules syntax)\n"
@@ -47,14 +49,33 @@ namespace {
     bool recordUuid(const Subtree& subtree, const std::string& argument, UuidBytes& uuid);
     bool parseTag(const std::string& text, Tag& tag);
     void printRecord(const Record& record);
-    void printListing(const Subtree& subtree, const Listing& listing);
+    // the groups of ls lines; no group chosen = all of them
+    struct ListFilter {
+        bool unknown = false;
+        bool similar = false;
+        bool registered = false;
+        bool missing = false;
+        bool nonRegister = false;
+        bool other = false;
+    };
+
+    constexpr int RULES_ID_WIDTH = 4;
+    constexpr int RULES_TEMPLATE_WIDTH = 48;
+    constexpr int RULES_SCOPE_WIDTH = 10;
+    constexpr int RULES_KIND_WIDTH = 12;
+    constexpr int RULES_PRIORITY_WIDTH = 5;
+
+    void printListing(const Subtree& subtree, const Listing& listing, const ListFilter& filter);
+    bool listGroupShown(const ListFilter& filter, const std::string& kind, bool emptyDirectory);
+    bool directoryHasRecords(const Subtree& subtree, const std::string& path);
+    void printRule(const EffectiveRule& rule);
     std::string ruleText(const EffectiveRule& rule);
     std::string recordPathText(const Subtree& subtree, const UuidBytes& uuid);
 }
 
 int main(int argc, char** argv) {
     try {
-        cxxopts::Options options("annex", "The local data subtree: registration and checks of files");
+        cxxopts::Options options("anx", "The local data subtree: registration and checks of files");
         options.add_options()
             ("command", "Command", cxxopts::value<std::string>())
             ("args", "Arguments", cxxopts::value<std::vector<std::string>>()->default_value(""))
@@ -65,6 +86,12 @@ int main(int argc, char** argv) {
             ("removed", "find: with removed records", cxxopts::value<bool>()->default_value("false"))
             ("r,recursive", "ls: with the subdirectories", cxxopts::value<bool>()->default_value("false"))
             ("ref", "ls: a reference subtree (a directory inside it)", cxxopts::value<std::vector<std::string>>())
+            ("u,unknown", "ls: only unknown (and directories without registered files)", cxxopts::value<bool>()->default_value("false"))
+            ("s,similar", "ls: only moved?, copy, deleted_copy", cxxopts::value<bool>()->default_value("false"))
+            ("g,registered", "ls: only registered", cxxopts::value<bool>()->default_value("false"))
+            ("m,missing", "ls: only missing", cxxopts::value<bool>()->default_value("false"))
+            ("n,non-register", "ls: only description, derived, foreign, remains", cxxopts::value<bool>()->default_value("false"))
+            ("o,other", "ls: only other directories, nested subtrees, symlinks, unreadable", cxxopts::value<bool>()->default_value("false"))
             ("pattern", "add: a template of the files", cxxopts::value<std::string>())
             ("dry-run", "add --pattern: only list the files", cxxopts::value<bool>()->default_value("false"))
             ("local", "rules: without inherited rules", cxxopts::value<bool>()->default_value("false"))
@@ -93,12 +120,7 @@ int main(int argc, char** argv) {
         const std::string pattern = values.count("pattern") ? values["pattern"].as<std::string>() : "";
         const bool dryRun = values["dry-run"].as<bool>();
 
-        printf("START:\n\tcommand: %s\n\targuments: %zu\n\tdirectory: %s\n\tdepth: %s\n\ttags: %zu\n"
-            "\trecursive: %s\n\treferences: %zu\n\tpattern: %s\n\tdry-run: %s\n\n",
-            command.c_str(), args.size(), directory.c_str(), full ? "full" : "quick", tagTexts.size(),
-            recursive ? "yes" : "no", refTexts.size(), pattern.empty() ? "-" : pattern.c_str(), dryRun ? "yes" : "no");
-
-        std::unique_ptr<Subtree> subtree;
+                std::unique_ptr<Subtree> subtree;
         if (command == "init") {
             const fs::path root = args.empty() ? directory : fs::path(args[0]);
             if (!Subtree::create(root, subtree)) { return EXIT_FAILURE; }
@@ -120,7 +142,14 @@ int main(int argc, char** argv) {
             }
             Listing listing;
             if (!subtree->list(path, recursive, depth, references, {}, listing)) { return EXIT_FAILURE; }
-            printListing(*subtree, listing);
+            ListFilter filter;
+            filter.unknown = values["unknown"].as<bool>();
+            filter.similar = values["similar"].as<bool>();
+            filter.registered = values["registered"].as<bool>();
+            filter.missing = values["missing"].as<bool>();
+            filter.nonRegister = values["non-register"].as<bool>();
+            filter.other = values["other"].as<bool>();
+            printListing(*subtree, listing, filter);
             return EXIT_SUCCESS;
         }
         if (command == "add") {
@@ -208,12 +237,7 @@ int main(int argc, char** argv) {
         if (command == "rules") {
             std::vector<EffectiveRule> rules;
             if (!subtree->ruleList(!values["local"].as<bool>(), rules)) { return EXIT_FAILURE; }
-            for (const EffectiveRule& rule : rules) {
-                printf("%lld\t%s\t%s\t%s\t%lld\t%s\n", static_cast<long long>(rule.rule.id),
-                    rule.rule.subpathTemplate.c_str(), ruleScopeText(rule.rule.scope),
-                    ruleKindText(rule.rule.kind), static_cast<long long>(rule.rule.priority),
-                    rule.inherited ? rule.origin.c_str() : "local");
-            }
+            for (const EffectiveRule& rule : rules) { printRule(rule); }
             return EXIT_SUCCESS;
         }
         if (command == "rule-add" && args.size() == 1) {
@@ -398,13 +422,18 @@ void printRecord(const Record& record) {
         record.removed ? removedText(*record.removed) : "active");
 }
 
-// paths are from the subtree root; a directory ends with "/"
-void printListing(const Subtree& subtree, const Listing& listing) {
+// paths are from the subtree root; a directory ends with "/"; the summary counts the shown lines
+void printListing(const Subtree& subtree, const Listing& listing, const ListFilter& filter) {
     std::map<std::string, std::size_t> counts;
     for (const ListEntry& entry : listing.entries) {
         std::string kind = entry.likeness != Likeness::none ? likenessText(entry.likeness) :
             pathClassText(entry.pathClass);
-        if (entry.directory && entry.pathClass == PathClass::unknown) { kind = "dir"; }
+        bool emptyDirectory = false;
+        if (entry.directory && entry.pathClass == PathClass::unknown) {
+            kind = "dir";
+            emptyDirectory = !directoryHasRecords(subtree, entry.path);
+        }
+        if (!listGroupShown(filter, kind, emptyDirectory)) { continue; }
         counts[kind]++;
         printf("%s\t%s%s", kind.c_str(), entry.path.c_str(), entry.directory ? "/" : "");
         if (entry.state) { printf("\t%s", fileStateText(*entry.state)); }
@@ -416,19 +445,63 @@ void printListing(const Subtree& subtree, const Listing& listing) {
         if (entry.rule) { printf("\t%s", ruleText(*entry.rule).c_str()); }
         printf("\n");
     }
-    for (const UuidBytes& uuid : listing.missing) {
-        counts["missing"]++;
-        printf("missing\t%s\t%s\n", recordPathText(subtree, uuid).c_str(), uuidText(uuid).c_str());
+    if (listGroupShown(filter, "missing", false)) {
+        for (const UuidBytes& uuid : listing.missing) {
+            counts["missing"]++;
+            printf("missing\t%s\t%s\n", recordPathText(subtree, uuid).c_str(), uuidText(uuid).c_str());
+        }
     }
-    for (const std::string& path : listing.unreadable) {
-        counts["unreadable"]++;
-        printf("unreadable\t%s\n", path.c_str());
+    if (listGroupShown(filter, "unreadable", false)) {
+        for (const std::string& path : listing.unreadable) {
+            counts["unreadable"]++;
+            printf("unreadable\t%s\n", path.c_str());
+        }
     }
     std::string summary;
     for (const auto& [kind, count] : counts) {
         summary += (summary.empty() ? "" : ", ") + kind + " " + std::to_string(count);
     }
-    printf("%s%s\n", summary.empty() ? "empty" : summary.c_str(), listing.complete ? "" : " (interrupted)");
+    printf("---\n%s%s\n", summary.empty() ? "empty" : summary.c_str(), listing.complete ? "" : " (interrupted)");
+}
+
+// a plain directory without registered files goes with unknown, otherwise with other
+bool listGroupShown(const ListFilter& filter, const std::string& kind, bool emptyDirectory) {
+    if (!filter.unknown && !filter.similar && !filter.registered && !filter.missing && !filter.nonRegister &&
+            !filter.other) {
+        return true;
+    }
+    if (kind == "unknown" || (kind == "dir" && emptyDirectory)) { return filter.unknown; }
+    if (kind == "moved?" || kind == "copy" || kind == "deleted_copy") { return filter.similar; }
+    if (kind == "registered") { return filter.registered; }
+    if (kind == "missing") { return filter.missing; }
+    if (kind == "description" || kind == "derived" || kind == "foreign" || kind == "remains") {
+        return filter.nonRegister;
+    }
+    return filter.other;
+}
+
+// active records (vanished included) anywhere below the directory
+bool directoryHasRecords(const Subtree& subtree, const std::string& path) {
+    Filter recordFilter;
+    recordFilter.pathPrefix = path;
+    std::vector<Record> records;
+    if (!subtree.find(recordFilter, records)) { return true; }
+    return !records.empty();
+}
+
+// a template longer than its column moves the next columns to a new line
+void printRule(const EffectiveRule& rule) {
+    const std::string& subpathTemplate = rule.rule.subpathTemplate;
+    printf("%*lld %s", RULES_ID_WIDTH, static_cast<long long>(rule.rule.id), subpathTemplate.c_str());
+    const int templateLength = static_cast<int>(subpathTemplate.size());
+    if (templateLength >= RULES_TEMPLATE_WIDTH) {
+        printf("\n%*s", RULES_ID_WIDTH + 1 + RULES_TEMPLATE_WIDTH, "");
+    } else {
+        printf("%*s", RULES_TEMPLATE_WIDTH - templateLength, "");
+    }
+    printf("%-*s%-*s%*lld   %s\n", RULES_SCOPE_WIDTH, ruleScopeText(rule.rule.scope), RULES_KIND_WIDTH,
+        ruleKindText(rule.rule.kind), RULES_PRIORITY_WIDTH, static_cast<long long>(rule.rule.priority),
+        rule.inherited ? rule.origin.c_str() : "local");
 }
 
 std::string ruleText(const EffectiveRule& rule) {

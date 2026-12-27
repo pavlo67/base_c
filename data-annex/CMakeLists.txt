@@ -24,10 +24,10 @@ target_link_libraries(data_annex_test PRIVATE lib_data_annex GTest::gtest_main)
 set_target_properties(data_annex_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_test>")
 add_test(NAME data_annex_test COMMAND data_annex_test)
 
-# annex: the console utility -------------------------------------------------------------
+# anx: the console utility -------------------------------------------------------------
 
-add_executable(annex apps/annex/main.cpp)
-target_link_libraries(annex PRIVATE lib_data_annex cxxopts::cxxopts)
-set_target_properties(annex PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_bin>")
-# installed by apps/annex/make_and_install (the root install script runs it)
-install(TARGETS annex RUNTIME DESTINATION bin COMPONENT annex EXCLUDE_FROM_ALL)
+add_executable(anx apps/anx/main.cpp)
+target_link_libraries(anx PRIVATE lib_data_annex cxxopts::cxxopts)
+set_target_properties(anx PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BIN_BASE_DIR}/_bin>")
+# installed by apps/anx/make_and_install (the root install script runs it)
+install(TARGETS anx RUNTIME DESTINATION bin COMPONENT anx EXCLUDE_FROM_ALL)
