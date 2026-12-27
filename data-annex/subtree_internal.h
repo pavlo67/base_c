@@ -25,6 +25,7 @@ bool         selectRecords(SqliteDb& db, const std::string& sql, const std::vect
 bool         readRecord(const SqliteStatement& statement, int first, Record& record);
 bool         bindLocation(SqliteStatement& statement, int volumeIndex, int pathIndex, const Location& location);
 std::int64_t unixNow();
+PathClass    pathClassOfRule(RuleKind kind);
 std::string  locationText(const Location& location);
 // the service files of a subtree in its root: the database, its journal, its unfinished copy
 bool         isDatabaseName(const std::string& path);

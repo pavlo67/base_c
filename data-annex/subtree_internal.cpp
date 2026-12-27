@@ -32,12 +32,13 @@ const char* ruleKindText(RuleKind kind) {
         case RuleKind::description: return "description";
         case RuleKind::derived:     return "derived";
         case RuleKind::foreign:     return "foreign";
+        case RuleKind::remains:     return "remains";
     }
     return "?";
 }
 
 bool parseRuleKind(const std::string& text, RuleKind& kind) {
-    for (const RuleKind value : {RuleKind::description, RuleKind::derived, RuleKind::foreign}) {
+    for (const RuleKind value : {RuleKind::description, RuleKind::derived, RuleKind::foreign, RuleKind::remains}) {
         if (text == ruleKindText(value)) {
             kind = value;
             return true;
@@ -105,9 +106,30 @@ const char* pathClassText(PathClass pathClass) {
         case PathClass::description:   return "description";
         case PathClass::derived:       return "derived";
         case PathClass::foreign:       return "foreign";
+        case PathClass::remains:       return "remains";
         case PathClass::nestedSubtree: return "nested_subtree";
         case PathClass::symlink:       return "symlink";
         case PathClass::unknown:       return "unknown";
+    }
+    return "?";
+}
+
+PathClass pathClassOfRule(RuleKind kind) {
+    switch (kind) {
+        case RuleKind::description: return PathClass::description;
+        case RuleKind::derived:     return PathClass::derived;
+        case RuleKind::foreign:     return PathClass::foreign;
+        case RuleKind::remains:     return PathClass::remains;
+    }
+    return PathClass::unknown;
+}
+
+const char* likenessText(Likeness likeness) {
+    switch (likeness) {
+        case Likeness::none:          return "none";
+        case Likeness::moveCandidate: return "moved?";
+        case Likeness::copy:          return "copy";
+        case Likeness::deletedCopy:   return "deleted_copy";
     }
     return "?";
 }

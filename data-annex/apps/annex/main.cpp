@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,17 +24,21 @@ namespace {
     constexpr const char* USAGE =
         "usage: annex COMMAND [ARGS] [OPTIONS]\n"
         "  init [DIR]                       create a subtree (records of the parent subtree move into it)\n"
-        "  scan [--full]                    new, vanished, moved, changed files\n"
+        "  ls [DIR] [-r] [--full] [--ref SUBTREE]...\n"
+        "                                   every file with its class, state, rule, likeness to records\n"
         "  add PATH... [--tag T=V]...       register files\n"
+        "  add --pattern TEMPLATE [DIR] [--dry-run] [--tag T=V]...\n"
+        "                                   register the unknown files that match (the rules syntax)\n"
         "  verify PATH|UUID [--full]        check a registered file\n"
-        "  classify PATH...                 registered / description / derived / foreign / unknown...\n"
         "  info PATH|UUID                   the record, its tags and history\n"
         "  find [--prefix DIR] [--tag T[=V]]... [--removed]\n"
         "  tag PATH|UUID T=V, untag PATH|UUID T=V\n"
         "  touch PATH|UUID, replace PATH|UUID, mark PATH|UUID deleted|missing|moved|replaced\n"
         "  relocate UUID PATH               a vanished file is found at PATH\n"
-        "  mv PATH|UUID TO, rm PATH|UUID, transfer PATH|UUID DESTINATION_PATH\n"
+        "  rm PATH|UUID                     remove; an unregistered file is remembered as deleted\n"
+        "  mv PATH|UUID TO, transfer PATH|UUID DESTINATION_PATH\n"
         "  rules [--local], rule-add TEMPLATE [--scope match|container] [--kind K] [--priority N], rule-rm ID\n"
+        "                                   K: description, derived, foreign, remains\n"
         "  original FILE                    registered originals of a file\n"
         "  pending, recover                 unfinished file actions\n";
 
@@ -42,7 +47,8 @@ namespace {
     bool recordUuid(const Subtree& subtree, const std::string& argument, UuidBytes& uuid);
     bool parseTag(const std::string& text, Tag& tag);
     void printRecord(const Record& record);
-    void printReport(const Subtree& subtree, const ScanReport& report);
+    void printListing(const Subtree& subtree, const Listing& listing);
+    std::string ruleText(const EffectiveRule& rule);
     std::string recordPathText(const Subtree& subtree, const UuidBytes& uuid);
 }
 
@@ -57,9 +63,13 @@ int main(int argc, char** argv) {
             ("t,tag", "A tag T=V (for find: T or T=V)", cxxopts::value<std::vector<std::string>>())
             ("prefix", "find: a directory", cxxopts::value<std::string>())
             ("removed", "find: with removed records", cxxopts::value<bool>()->default_value("false"))
+            ("r,recursive", "ls: with the subdirectories", cxxopts::value<bool>()->default_value("false"))
+            ("ref", "ls: a reference subtree (a directory inside it)", cxxopts::value<std::vector<std::string>>())
+            ("pattern", "add: a template of the files", cxxopts::value<std::string>())
+            ("dry-run", "add --pattern: only list the files", cxxopts::value<bool>()->default_value("false"))
             ("local", "rules: without inherited rules", cxxopts::value<bool>()->default_value("false"))
             ("scope", "rule-add: match or container", cxxopts::value<std::string>()->default_value("match"))
-            ("kind", "rule-add: description, derived or foreign", cxxopts::value<std::string>()->default_value("foreign"))
+            ("kind", "rule-add: description, derived, foreign or remains", cxxopts::value<std::string>()->default_value("foreign"))
             ("priority", "rule-add: the greater wins", cxxopts::value<long long>()->default_value("0"))
             ("h,help", "Help");
         options.parse_positional({"command", "args"});
@@ -77,9 +87,16 @@ int main(int argc, char** argv) {
         const bool full = values["full"].as<bool>();
         const std::vector<std::string> tagTexts = values.count("tag") ?
             values["tag"].as<std::vector<std::string>>() : std::vector<std::string>();
+        const bool recursive = values["recursive"].as<bool>();
+        const std::vector<std::string> refTexts = values.count("ref") ?
+            values["ref"].as<std::vector<std::string>>() : std::vector<std::string>();
+        const std::string pattern = values.count("pattern") ? values["pattern"].as<std::string>() : "";
+        const bool dryRun = values["dry-run"].as<bool>();
 
-        printf("START:\n\tcommand: %s\n\targuments: %zu\n\tdirectory: %s\n\tdepth: %s\n\ttags: %zu\n\n",
-            command.c_str(), args.size(), directory.c_str(), full ? "full" : "quick", tagTexts.size());
+        printf("START:\n\tcommand: %s\n\targuments: %zu\n\tdirectory: %s\n\tdepth: %s\n\ttags: %zu\n"
+            "\trecursive: %s\n\treferences: %zu\n\tpattern: %s\n\tdry-run: %s\n\n",
+            command.c_str(), args.size(), directory.c_str(), full ? "full" : "quick", tagTexts.size(),
+            recursive ? "yes" : "no", refTexts.size(), pattern.empty() ? "-" : pattern.c_str(), dryRun ? "yes" : "no");
 
         std::unique_ptr<Subtree> subtree;
         if (command == "init") {
@@ -92,19 +109,21 @@ int main(int argc, char** argv) {
         printf("subtree %s: %s\n", subtree->subtreeUuid().c_str(), subtree->root().c_str());
         const Depth depth = full ? Depth::full : Depth::quick;
 
-        if (command == "scan") {
-            ScanReport report;
-            if (!subtree->scan(depth, {}, report)) { return EXIT_FAILURE; }
-            printReport(*subtree, report);
+        if (command == "ls" && args.size() <= 1) {
+            std::string path;
+            if (!subtreePath(*subtree, args.empty() ? directory.string() : args[0], path)) { return EXIT_FAILURE; }
+            std::vector<std::unique_ptr<Subtree>> opened(refTexts.size());
+            std::vector<const Subtree*> references;
+            for (std::size_t refI = 0; refI < refTexts.size(); refI++) {
+                if (!openSubtree(refTexts[refI], opened[refI])) { return EXIT_FAILURE; }
+                references.push_back(opened[refI].get());
+            }
+            Listing listing;
+            if (!subtree->list(path, recursive, depth, references, {}, listing)) { return EXIT_FAILURE; }
+            printListing(*subtree, listing);
             return EXIT_SUCCESS;
         }
         if (command == "add") {
-            std::vector<Location> files;
-            for (const std::string& arg : args) {
-                std::string path;
-                if (!subtreePath(*subtree, arg, path)) { return EXIT_FAILURE; }
-                files.push_back({std::nullopt, path});
-            }
             std::vector<Tag> tags;
             for (const std::string& text : tagTexts) {
                 Tag tag;
@@ -113,6 +132,31 @@ int main(int argc, char** argv) {
                     return EXIT_FAILURE;
                 }
                 tags.push_back(tag);
+            }
+            if (!pattern.empty()) {
+                std::string path;
+                if (args.size() > 1 || !subtreePath(*subtree, args.empty() ? directory.string() : args[0], path)) {
+                    printf("ERROR: add --pattern takes one DIR at most\n");
+                    return EXIT_FAILURE;
+                }
+                std::vector<std::string> paths;
+                std::vector<UuidBytes> uuids;
+                if (!subtree->addMatching(path, pattern, tags, dryRun, paths, uuids)) { return EXIT_FAILURE; }
+                for (std::size_t fileI = 0; fileI < paths.size(); fileI++) {
+                    if (dryRun) {
+                        printf("would add\t%s\n", paths[fileI].c_str());
+                    } else {
+                        printf("added %s %s\n", uuidText(uuids[fileI]).c_str(), paths[fileI].c_str());
+                    }
+                }
+                printf("%zu file(s)%s\n", paths.size(), dryRun ? " (dry run)" : "");
+                return EXIT_SUCCESS;
+            }
+            std::vector<Location> files;
+            for (const std::string& arg : args) {
+                std::string path;
+                if (!subtreePath(*subtree, arg, path)) { return EXIT_FAILURE; }
+                files.push_back({std::nullopt, path});
             }
             std::vector<UuidBytes> uuids;
             if (files.empty() || !subtree->add(files, tags, uuids)) {
@@ -124,22 +168,19 @@ int main(int argc, char** argv) {
             }
             return EXIT_SUCCESS;
         }
-        if (command == "classify") {
-            for (const std::string& arg : args) {
-                std::string path;
-                Classification classification;
-                if (!subtreePath(*subtree, arg, path) || !subtree->classify(path, classification)) {
-                    return EXIT_FAILURE;
-                }
-                printf("%s\t%s", pathClassText(classification.pathClass), path.c_str());
-                if (classification.uuid) { printf("\t%s", uuidText(*classification.uuid).c_str()); }
-                if (classification.rule) {
-                    printf("\trule %lld '%s'%s", static_cast<long long>(classification.rule->rule.id),
-                        classification.rule->rule.subpathTemplate.c_str(),
-                        classification.rule->inherited ? (" from " + classification.rule->origin.string()).c_str() : "");
-                }
-                printf("\n");
+        if (command == "rm" && args.size() == 1) {
+            UuidBytes uuid{};
+            if (parseUuidText(args[0], uuid)) { return subtree->removeFile(uuid) ? EXIT_SUCCESS : EXIT_FAILURE; }
+            std::string path;
+            Classification classification;
+            if (!subtreePath(*subtree, args[0], path) || !subtree->classify(path, classification)) {
+                return EXIT_FAILURE;
             }
+            if (classification.uuid) {
+                return subtree->removeFile(*classification.uuid) ? EXIT_SUCCESS : EXIT_FAILURE;
+            }
+            if (!subtree->discardFile(path, uuid)) { return EXIT_FAILURE; }
+            printf("removed %s, the deleted record %s\n", path.c_str(), uuidText(uuid).c_str());
             return EXIT_SUCCESS;
         }
         if (command == "find") {
@@ -280,9 +321,6 @@ int main(int argc, char** argv) {
             if (!subtreePath(*subtree, args[1], path)) { return EXIT_FAILURE; }
             return subtree->moveFile(uuid, path) ? EXIT_SUCCESS : EXIT_FAILURE;
         }
-        if (command == "rm") {
-            return subtree->removeFile(uuid) ? EXIT_SUCCESS : EXIT_FAILURE;
-        }
         if (command == "transfer" && args.size() == 2) {
             const fs::path target = fs::absolute(args[1]).lexically_normal();
             std::unique_ptr<Subtree> destination;
@@ -360,28 +398,43 @@ void printRecord(const Record& record) {
         record.removed ? removedText(*record.removed) : "active");
 }
 
-void printReport(const Subtree& subtree, const ScanReport& report) {
-    for (const std::string& path : report.unknown) { printf("unknown\t%s\n", path.c_str()); }
-    for (const UuidBytes& uuid : report.missing) {
+// paths are from the subtree root; a directory ends with "/"
+void printListing(const Subtree& subtree, const Listing& listing) {
+    std::map<std::string, std::size_t> counts;
+    for (const ListEntry& entry : listing.entries) {
+        std::string kind = entry.likeness != Likeness::none ? likenessText(entry.likeness) :
+            pathClassText(entry.pathClass);
+        if (entry.directory && entry.pathClass == PathClass::unknown) { kind = "dir"; }
+        counts[kind]++;
+        printf("%s\t%s%s", kind.c_str(), entry.path.c_str(), entry.directory ? "/" : "");
+        if (entry.state) { printf("\t%s", fileStateText(*entry.state)); }
+        if (entry.likePath) {
+            printf("\tlike %s", entry.likePath->c_str());
+            if (entry.likeRoot != subtree.root()) { printf(" in %s", entry.likeRoot.c_str()); }
+        }
+        if (entry.uuid) { printf("\t%s", uuidText(*entry.uuid).c_str()); }
+        if (entry.rule) { printf("\t%s", ruleText(*entry.rule).c_str()); }
+        printf("\n");
+    }
+    for (const UuidBytes& uuid : listing.missing) {
+        counts["missing"]++;
         printf("missing\t%s\t%s\n", recordPathText(subtree, uuid).c_str(), uuidText(uuid).c_str());
     }
-    for (const MoveCandidates& move : report.moves) {
-        for (const std::string& path : move.paths) {
-            printf("moved\t%s -> %s\t%s\n", recordPathText(subtree, move.uuid).c_str(), path.c_str(),
-                uuidText(move.uuid).c_str());
-        }
+    for (const std::string& path : listing.unreadable) {
+        counts["unreadable"]++;
+        printf("unreadable\t%s\n", path.c_str());
     }
-    for (const ChangedFile& changed : report.changed) {
-        printf("%s\t%s\t%s\n", fileStateText(changed.state), recordPathText(subtree, changed.uuid).c_str(),
-            uuidText(changed.uuid).c_str());
+    std::string summary;
+    for (const auto& [kind, count] : counts) {
+        summary += (summary.empty() ? "" : ", ") + kind + " " + std::to_string(count);
     }
-    for (const std::string& path : report.nested) { printf("nested\t%s\n", path.c_str()); }
-    for (const std::string& path : report.symlinks) { printf("symlink\t%s\n", path.c_str()); }
-    for (const std::string& path : report.unreadable) { printf("unreadable\t%s\n", path.c_str()); }
-    printf("unknown %zu, missing %zu, moved %zu, changed %zu, nested %zu, symlinks %zu, unreadable %zu%s\n",
-        report.unknown.size(), report.missing.size(), report.moves.size(), report.changed.size(),
-        report.nested.size(), report.symlinks.size(), report.unreadable.size(),
-        report.complete ? "" : " (interrupted)");
+    printf("%s%s\n", summary.empty() ? "empty" : summary.c_str(), listing.complete ? "" : " (interrupted)");
+}
+
+std::string ruleText(const EffectiveRule& rule) {
+    std::string text = "rule " + std::to_string(rule.rule.id) + " '" + rule.rule.subpathTemplate + "'";
+    if (rule.inherited) { text += " from " + rule.origin.string(); }
+    return text;
 }
 
 std::string recordPathText(const Subtree& subtree, const UuidBytes& uuid) {

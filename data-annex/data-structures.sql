@@ -100,7 +100,8 @@ CREATE TABLE non_register (
                                   CHECK (scope IN ('match',       -- те, що збіглося (каталог — з усім вмістом)
                                                    'container')), -- каталог, у якому є збіг, з усім вмістом
                               kind              TEXT NOT NULL
-                                  CHECK (kind IN ('description', 'derived', 'foreign')),
+                                  CHECK (kind IN ('description', 'derived', 'foreign',
+                                                  'remains')),   -- бекапи та інші залишки роботи: чуже, підчищається на розсуд
                               priority          INTEGER NOT NULL DEFAULT 0,     -- більший перемагає; за рівних — більший id
                               UNIQUE (subpath_template, scope)
 ) STRICT;

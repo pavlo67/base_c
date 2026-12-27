@@ -634,3 +634,168 @@ TEST(DataAnnexTest, Recover) {
     ASSERT_TRUE(subtree->pendingOperations(operations));
     ASSERT_TRUE(operations.empty());
 }
+
+static const annex::ListEntry* entryOf(const annex::Listing& listing, const std::string& path) {
+    for (const annex::ListEntry& entry : listing.entries) {
+        if (entry.path == path) { return &entry; }
+    }
+    return nullptr;
+}
+
+TEST(DataAnnexTest, ListRemainsDiscard) {
+    using annex::FileState;
+    using annex::Likeness;
+    using annex::Listing;
+    using annex::PathClass;
+    using annex::RuleKind;
+    using annex::RuleScope;
+    const fs::path base = testDirectory("list");
+    const fs::path root = base / "one";
+    const fs::path other = base / "two";
+    writeText(root / "a.txt", "alpha");
+    writeText(root / "old.txt", "moving");
+    writeText(root / "gone.txt", "gone");
+    writeText(root / "d" / "b.txt", "beta");
+    writeText(root / "d" / "e" / "c.FCBack", "backup");
+    writeText(root / "d" / "junk.bin", "junk");
+    writeText(root / "repo" / ".git" / "HEAD", "ref");
+    writeText(root / "repo" / "src.cpp", "code");
+    writeText(other / "x.txt", "from other");
+    std::unique_ptr<Subtree> subtree;
+    std::unique_ptr<Subtree> reference;
+    ASSERT_TRUE(Subtree::create(root, subtree));
+    ASSERT_TRUE(Subtree::create(other, reference));
+    std::vector<UuidBytes> uuids;
+    ASSERT_TRUE(subtree->add({internal("a.txt"), internal("old.txt"), internal("gone.txt"), internal("d/b.txt")}, {},
+        uuids));
+    std::vector<UuidBytes> otherUuids;
+    ASSERT_TRUE(reference->add({internal("x.txt")}, {}, otherUuids));
+
+    printf("[list] remains rule *.FCBack, .git container\n");
+    std::int64_t id = 0;
+    ASSERT_TRUE(subtree->ruleAdd({0, "*.FCBack", RuleScope::match, RuleKind::remains, 0}, id));
+    ASSERT_TRUE(subtree->ruleAdd({0, ".git", RuleScope::container, RuleKind::foreign, 0}, id));
+    annex::Classification classification;
+    ASSERT_TRUE(subtree->classify("d/e/c.FCBack", classification));
+    ASSERT_EQ(classification.pathClass, PathClass::remains);
+
+    printf("[list] discard an unknown file: removed, remembered as deleted\n");
+    UuidBytes junkUuid{};
+    ASSERT_TRUE(subtree->discardFile("d/junk.bin", junkUuid));
+    ASSERT_FALSE(fs::exists(root / "d/junk.bin"));
+    std::optional<Record> record;
+    ASSERT_TRUE(subtree->get(junkUuid, record));
+    ASSERT_TRUE(record.has_value());
+    ASSERT_EQ(record->removed, Removed::deleted);
+    UuidBytes refused{};
+    ASSERT_FALSE(subtree->discardFile("a.txt", refused)) << "registered: removeFile()";
+    ASSERT_FALSE(subtree->discardFile("none.txt", refused));
+
+    printf("[list] changes: a move, a vanishing, a modification, copies\n");
+    fs::rename(root / "old.txt", root / "d" / "new.txt");
+    fs::remove(root / "gone.txt");
+    writeText(root / "d" / "b.txt", "beta!");
+    writeText(root / "d" / "junk2.bin", "junk");
+    writeText(root / "d" / "a_copy.txt", "alpha");
+    writeText(root / "d" / "x_copy.txt", "from other");
+    writeText(root / "d" / "new_unknown.txt", "brand new");
+
+    printf("[list] the root, not recursive\n");
+    Listing listing;
+    ASSERT_TRUE(subtree->list("", false, annex::Depth::quick, {}, {}, listing));
+    for (const annex::ListEntry& entry : listing.entries) { printf("[list]   %s\n", entry.path.c_str()); }
+    ASSERT_TRUE(listing.complete);
+    ASSERT_EQ(entryOf(listing, "a.txt")->pathClass, PathClass::registered);
+    ASSERT_EQ(*entryOf(listing, "a.txt")->state, FileState::ok);
+    ASSERT_TRUE(entryOf(listing, "d")->directory);
+    ASSERT_EQ(entryOf(listing, "d")->pathClass, PathClass::unknown);
+    ASSERT_EQ(entryOf(listing, "repo")->pathClass, PathClass::foreign);
+    ASSERT_EQ(entryOf(listing, "d/b.txt"), nullptr) << "not recursive";
+    ASSERT_EQ(listing.missing.size(), 2u) << "the move candidate of old.txt (d/new.txt) is not in this listing";
+
+    printf("[list] the root, recursive: old.txt has a move candidate\n");
+    ASSERT_TRUE(subtree->list("", true, annex::Depth::quick, {}, {}, listing));
+    ASSERT_EQ(listing.missing.size(), 1u);
+    ASSERT_EQ(listing.missing[0], uuids[2]);
+    ASSERT_EQ(entryOf(listing, "repo")->pathClass, PathClass::foreign);
+    ASSERT_EQ(entryOf(listing, "repo/src.cpp"), nullptr) << "a covered directory is one entry";
+
+    printf("[list] d, recursive, with the reference subtree\n");
+    ASSERT_TRUE(subtree->list("d", true, annex::Depth::quick, {reference.get()}, {}, listing));
+    for (const annex::ListEntry& entry : listing.entries) {
+        printf("[list]   %s %s %s\n", entry.path.c_str(), annex::pathClassText(entry.pathClass),
+            annex::likenessText(entry.likeness));
+    }
+    ASSERT_EQ(*entryOf(listing, "d/b.txt")->state, FileState::modified);
+    ASSERT_EQ(entryOf(listing, "d/e/c.FCBack")->pathClass, PathClass::remains);
+    ASSERT_EQ(entryOf(listing, "d/new.txt")->likeness, Likeness::moveCandidate);
+    ASSERT_EQ(*entryOf(listing, "d/new.txt")->uuid, uuids[1]);
+    ASSERT_EQ(entryOf(listing, "d/junk2.bin")->likeness, Likeness::deletedCopy);
+    ASSERT_EQ(*entryOf(listing, "d/junk2.bin")->uuid, junkUuid);
+    ASSERT_EQ(entryOf(listing, "d/a_copy.txt")->likeness, Likeness::copy);
+    ASSERT_EQ(*entryOf(listing, "d/a_copy.txt")->likePath, "a.txt");
+    ASSERT_EQ(entryOf(listing, "d/x_copy.txt")->likeness, Likeness::copy);
+    ASSERT_EQ(entryOf(listing, "d/x_copy.txt")->likeRoot, other);
+    ASSERT_EQ(entryOf(listing, "d/new_unknown.txt")->likeness, Likeness::none);
+    ASSERT_EQ(entryOf(listing, "d/e"), nullptr) << "plain directories are not entries in a recursive listing";
+    ASSERT_TRUE(listing.missing.empty()) << "gone.txt is outside d";
+    ASSERT_FALSE(subtree->list("a.txt", false, annex::Depth::quick, {}, {}, listing));
+
+    printf("[list] rm of a deleted copy: no new record\n");
+    std::vector<Record> records;
+    Filter all;
+    all.includeRemoved = true;
+    ASSERT_TRUE(subtree->find(all, records));
+    const std::size_t recordCount = records.size();
+    UuidBytes copyUuid{};
+    ASSERT_TRUE(subtree->discardFile("d/junk2.bin", copyUuid));
+    ASSERT_EQ(copyUuid, junkUuid);
+    ASSERT_FALSE(fs::exists(root / "d/junk2.bin"));
+    ASSERT_TRUE(subtree->find(all, records));
+    ASSERT_EQ(records.size(), recordCount);
+    std::vector<annex::Operation> operations;
+    ASSERT_TRUE(subtree->pendingOperations(operations));
+    ASSERT_TRUE(operations.empty());
+}
+
+TEST(DataAnnexTest, AddMatching) {
+    using annex::Likeness;
+    const fs::path root = testDirectory("add_matching");
+    writeText(root / "a.mp4", "video a");
+    writeText(root / "v" / "b.mp4", "video b");
+    writeText(root / "v" / "w" / "c.mp4", "video c");
+    writeText(root / "v" / "w" / "c.txt", "text");
+    writeText(root / "v" / "bad.mp4", "discarded");
+    writeText(root / "v" / "x.FCBack.mp4", "backup");
+    std::unique_ptr<Subtree> subtree;
+    ASSERT_TRUE(Subtree::create(root, subtree));
+    std::int64_t id = 0;
+    ASSERT_TRUE(subtree->ruleAdd({0, "*.FCBack.mp4", annex::RuleScope::match, annex::RuleKind::remains, 0}, id));
+    UuidBytes discarded{};
+    ASSERT_TRUE(subtree->discardFile("v/bad.mp4", discarded));
+    writeText(root / "v" / "bad.mp4", "discarded");
+
+    printf("[pattern] a dry run of *.mp4 in v: remains and the deleted copy are skipped\n");
+    std::vector<std::string> paths;
+    std::vector<UuidBytes> uuids;
+    ASSERT_TRUE(subtree->addMatching("v", "*.mp4", {}, true, paths, uuids));
+    ASSERT_EQ(paths, (std::vector<std::string>{"v/b.mp4", "v/w/c.mp4"}));
+    ASSERT_TRUE(uuids.empty());
+
+    printf("[pattern] anchored w/*.mp4 from v\n");
+    ASSERT_TRUE(subtree->addMatching("v", "w/*.mp4", {}, true, paths, uuids));
+    ASSERT_EQ(paths, (std::vector<std::string>{"v/w/c.mp4"}));
+
+    printf("[pattern] register *.mp4 from the root with a tag\n");
+    ASSERT_TRUE(subtree->addMatching("", "*.mp4", {{"source", "cam"}}, false, paths, uuids));
+    ASSERT_EQ(paths, (std::vector<std::string>{"a.mp4", "v/b.mp4", "v/w/c.mp4"}));
+    ASSERT_EQ(uuids.size(), 3u);
+    std::vector<Tag> tags;
+    ASSERT_TRUE(subtree->tagList(uuids[2], tags));
+    ASSERT_EQ(tags.size(), 1u);
+
+    printf("[pattern] a repeated run: nothing new\n");
+    ASSERT_TRUE(subtree->addMatching("", "*.mp4", {}, false, paths, uuids));
+    ASSERT_TRUE(paths.empty());
+    ASSERT_FALSE(subtree->addMatching("", "a/../b", {}, true, paths, uuids));
+}

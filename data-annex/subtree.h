@@ -29,7 +29,7 @@ namespace annex {
 // ------------------------------------------------------------------ data
 
 enum class Removed   { deleted, missing, moved, replaced };
-enum class RuleKind  { description, derived, foreign };
+enum class RuleKind  { description, derived, foreign, remains };
 enum class RuleScope { match, container };
 
 struct Location {
@@ -68,12 +68,12 @@ struct EffectiveRule {                       // with the inheritance applied
 
 // ------------------------------------------------------------------ check results
 
-enum class PathClass { registered, description, derived, foreign, nestedSubtree, symlink, unknown };
+enum class PathClass { registered, description, derived, foreign, remains, nestedSubtree, symlink, unknown };
 
 struct Classification {
     PathClass                    pathClass = PathClass::unknown;  // unknown = new, to be inspected
     std::optional<UuidBytes>     uuid;       // for registered
-    std::optional<EffectiveRule> rule;       // for description / derived / foreign
+    std::optional<EffectiveRule> rule;       // for description / derived / foreign / remains
 };
 
 enum class Depth { quick, full };            // size + mtime | and the hash
@@ -107,6 +107,33 @@ struct ScanReport {
     std::vector<std::string>    symlinks;
     std::vector<std::string>    unreadable;  // no access, a read error
     bool                        complete = true;  // false = interrupted by the progress callback
+};
+
+// an unknown file that is like some record by its size and hash
+enum class Likeness {
+    none,
+    moveCandidate,       // like a vanished record of this subtree
+    copy,                // like an active record (this subtree or a reference one)
+    deletedCopy,         // like a deleted record: its content was discarded consciously
+};
+
+struct ListEntry {
+    std::string                  path;               // from the subtree root
+    bool                         directory = false;
+    PathClass                    pathClass = PathClass::unknown;  // a plain directory is unknown
+    std::optional<UuidBytes>     uuid;               // registered; for a likeness — the record it is like
+    std::optional<FileState>     state;              // registered
+    std::optional<EffectiveRule> rule;               // description / derived / foreign / remains
+    Likeness                     likeness = Likeness::none;
+    std::optional<std::string>   likePath;           // the path of the record it is like
+    std::filesystem::path        likeRoot;           // the root of the subtree that holds that record
+};
+
+struct Listing {
+    std::vector<ListEntry>   entries;                // in the walk order (names sorted)
+    std::vector<UuidBytes>   missing;                // registered under the directory, vanished, without candidates
+    std::vector<std::string> unreadable;
+    bool                     complete = true;        // false = interrupted by the progress callback
 };
 
 struct Original {                            // record.removed shows the removed ones
@@ -161,6 +188,7 @@ const char* opStateText(OpState state);
 bool        parseOpState(const std::string& text, OpState& state);
 const char* fileStateText(FileState state);
 const char* pathClassText(PathClass pathClass);
+const char* likenessText(Likeness likeness);
 
 // ------------------------------------------------------------------ subtree
 
@@ -192,9 +220,19 @@ public:
     bool scan(Depth depth, const annex_progress_t& progress, ScanReport& report);
     bool verify(const UuidBytes& uuid, Depth depth, FileState& state);
     bool findOriginal(const std::filesystem::path& file, std::vector<Original>& originals) const;
+    // The entries of a directory ("" = the root), with recursive — of all its subdirectories (a directory covered by a
+    // rule is one entry; nested subtrees are not entered). Unknown files are compared with the records of this subtree
+    // and of the references (other subtrees, e.g. on other disks) by size and hash.
+    bool list(std::string_view directory, bool recursive, Depth depth, const std::vector<const Subtree*>& references,
+        const annex_progress_t& progress, Listing& listing);
 
     // --- register
     bool add(const std::vector<Location>& files, const std::vector<Tag>& tags, std::vector<UuidBytes>& uuids);
+    // Registers the unknown files under directory that match the template (the rules syntax; without "/" — the file
+    // name on any depth, with "/" — from directory). Move candidates and deleted copies are skipped.
+    // With dryRun only paths are filled.
+    bool addMatching(std::string_view directory, std::string_view pattern, const std::vector<Tag>& tags, bool dryRun,
+        std::vector<std::string>& paths, std::vector<UuidBytes>& uuids);
     bool get(const UuidBytes& uuid, std::optional<Record>& record) const;
     bool find(const Filter& filter, std::vector<Record>& records) const;
     bool resolve(const UuidBytes& uuid, std::optional<std::filesystem::path>& path) const;  // nullopt = no volume or removed
@@ -207,6 +245,9 @@ public:
     bool moveFile(const UuidBytes& uuid, std::string_view to);      // does not overwrite an existing file
     bool transferFile(const UuidBytes& uuid, Subtree& destination, std::string_view to);
     bool removeFile(const UuidBytes& uuid);                         // removes the file, sets deleted
+    // Removes an unregistered file and remembers its content as a deleted record, so its copies are recognized
+    // (Likeness::deletedCopy). A copy of an already deleted record is removed without a new record. uuid — the record.
+    bool discardFile(std::string_view path, UuidBytes& uuid);
 
     // --- tags
     bool tagAdd(const UuidBytes& uuid, const Tag& tag);
@@ -249,6 +290,8 @@ private:
     bool checkInternalPath(std::string_view path, const char* context) const;
     bool readOperations(std::string_view where, std::vector<Operation>& operations) const;
     bool insertRecord(const Record& record);
+    // the records with this size (all, the removed ones too)
+    bool recordsOfSize(std::uint64_t size, std::vector<Record>& records) const;
 
     std::filesystem::path root_;
     std::string           subtreeUuid_;

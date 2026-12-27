@@ -157,11 +157,7 @@ bool Subtree::classify(std::string_view path, Classification& classification) co
         }
     }
     if (!best) { return true; }
-    switch (best->effective.rule.kind) {
-        case RuleKind::description: classification.pathClass = PathClass::description; break;
-        case RuleKind::derived:     classification.pathClass = PathClass::derived; break;
-        case RuleKind::foreign:     classification.pathClass = PathClass::foreign; break;
-    }
+    classification.pathClass = pathClassOfRule(best->effective.rule.kind);
     classification.rule = best->effective;
     return true;
 }
@@ -296,6 +292,14 @@ bool compileTemplate(std::string_view text, std::vector<std::string>& components
         if (component.empty() || component == "." || component == "..") { return false; }
     }
     return true;
+}
+
+bool matchTemplateFull(const std::vector<std::string>& pattern, const std::vector<std::string>& components) {
+    return matchFull(pattern, 0, components, 0);
+}
+
+bool matchTemplateComponent(const std::string& pattern, const std::string& component) {
+    return matchComponent(pattern, component);
 }
 
 std::vector<std::string> splitPath(std::string_view path) {

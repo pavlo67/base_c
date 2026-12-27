@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# builds the annex target in the project build directory and installs it with a symlink in LINK_DIR
+readonly PROJECT_ROOT="/home/pavlo/0/partner/pan_tilt"
+readonly BUILD_DIR="$PROJECT_ROOT/_build"
+readonly TARGET="annex"
+readonly INSTALL_PREFIX="$BUILD_DIR/apps-install/$TARGET"
+readonly LINK_DIR="$HOME/bin"
+MODE="${1:-install}"
+
+if [[ "$MODE" != "install" && "$MODE" != "build" ]]; then
+    printf '[make_and_install] ERROR: unknown mode "%s" (expected: build or install)\n' "$MODE"
+    exit 1
+fi
+
+printf 'Parameters:\n\tMODE=%s\n\tTARGET=%s\n\tBUILD_DIR=%s\n\tINSTALL_PREFIX=%s\n\tLINK_DIR=%s\n\n' \
+    "$MODE" "$TARGET" "$BUILD_DIR" "$INSTALL_PREFIX" "$LINK_DIR"
+
+cmake --build "$BUILD_DIR" --target "$TARGET"
+if [[ "$MODE" == "build" ]]; then
+    exit 0
+fi
+cmake --install "$BUILD_DIR" --component "$TARGET" --prefix "$INSTALL_PREFIX"
+mkdir -p "$LINK_DIR"
+ln -sfn "$INSTALL_PREFIX/bin/$TARGET" "$LINK_DIR/$TARGET"
+printf '[make_and_install] %s -> %s\n' "$LINK_DIR/$TARGET" "$INSTALL_PREFIX/bin/$TARGET"

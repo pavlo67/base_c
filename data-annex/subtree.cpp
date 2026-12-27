@@ -7,6 +7,7 @@
 #include "defines_base.h"
 #include "lib/pathlib.h"
 #include "data-annex/subtree_internal.h"
+#include "data-annex/subtree_rules.h"
 
 namespace fs = std::filesystem;
 
@@ -238,6 +239,41 @@ bool Subtree::add(const std::vector<Location>& files, const std::vector<Tag>& ta
     if (!endEdit(ok)) { return false; }
     for (const Record& record : records) { uuids.push_back(record.uuid); }
     return true;
+}
+
+bool Subtree::addMatching(std::string_view directory, std::string_view pattern, const std::vector<Tag>& tags,
+        bool dryRun, std::vector<std::string>& paths, std::vector<UuidBytes>& uuids) {
+    constexpr const char* context = "[Subtree.addMatching()]";
+    paths.clear();
+    uuids.clear();
+    std::vector<std::string> components;
+    bool anchored = false;
+    if (!compileTemplate(pattern, components, anchored)) {
+        printf("%s ERROR: invalid template '%.*s'\n", context, int(pattern.size()), pattern.data());
+        return false;
+    }
+    Listing listing;
+    if (!list(directory, true, Depth::quick, {}, {}, listing)) { return false; }
+    std::string prefix(directory);
+    while (!prefix.empty() && prefix.back() == '/') { prefix.pop_back(); }
+    if (!prefix.empty()) { prefix += "/"; }
+    for (const ListEntry& entry : listing.entries) {
+        if (entry.directory || entry.pathClass != PathClass::unknown) { continue; }
+        const std::vector<std::string> relative = splitPath(entry.path.substr(prefix.size()));
+        const bool matched = anchored ? matchTemplateFull(components, relative) :
+            matchTemplateComponent(components[0], relative.back());
+        if (!matched) { continue; }
+        if (entry.likeness == Likeness::moveCandidate || entry.likeness == Likeness::deletedCopy) {
+            printf("%s %s is skipped: %s %s\n", context, entry.path.c_str(), likenessText(entry.likeness),
+                entry.likePath ? entry.likePath->c_str() : "");
+            continue;
+        }
+        paths.push_back(entry.path);
+    }
+    if (dryRun || paths.empty()) { return true; }
+    std::vector<Location> files;
+    for (const std::string& path : paths) { files.push_back({std::nullopt, path}); }
+    return add(files, tags, uuids);
 }
 
 bool Subtree::get(const UuidBytes& uuid, std::optional<Record>& record) const {
@@ -675,6 +711,11 @@ bool Subtree::readOperations(std::string_view where, std::vector<Operation>& ope
         operations.push_back(operation);
     }
     return !row;
+}
+
+bool Subtree::recordsOfSize(std::uint64_t size, std::vector<Record>& records) const {
+    return selectRecords(db_, std::string("SELECT ") + REGISTER_COLUMNS + " FROM register WHERE size = " +
+        std::to_string(size) + " ORDER BY path", {}, nullptr, records);
 }
 
 bool Subtree::insertRecord(const Record& record) {

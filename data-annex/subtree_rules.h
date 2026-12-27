@@ -49,6 +49,11 @@ private:
 
 // "/a/b/" -> {"a", "b"}, anchored; validates the components
 bool compileTemplate(std::string_view text, std::vector<std::string>& components, bool& anchored);
+// the whole components match the template components ("**" — any number of them)
+bool                     matchTemplateFull(const std::vector<std::string>& pattern,
+                         const std::vector<std::string>& components);
+// one template component ("*", "?", "[..]") against one path component
+bool                     matchTemplateComponent(const std::string& pattern, const std::string& component);
 std::vector<std::string> splitPath(std::string_view path);
 std::string              joinPath(const std::vector<std::string>& components, std::size_t count);
 

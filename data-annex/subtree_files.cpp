@@ -1,4 +1,5 @@
-// Subtree: file actions through an intent in operations — moveFile(), removeFile(), transferFile(), recover().
+// Subtree: file actions through an intent in operations — moveFile(), removeFile(), discardFile(), transferFile(),
+// recover().
 //
 // Every action: 1) the pending intent is committed; 2) the filesystem action; 3) the register changes and
 // the done state are committed in one transaction. After a failure between 1 and 3 recover() sees the intent
@@ -20,6 +21,8 @@ namespace annex {
 static constexpr const char* OP_MOVE = "move";
 static constexpr const char* OP_REMOVE = "remove";
 static constexpr const char* OP_TRANSFER = "transfer";
+static constexpr const char* OP_DISCARD_COPY = "discard_copy";
+static constexpr const char* NOTE_DISCARD = "discard";
 
 static bool prepareParent(const fs::path& path, const char* context);
 static bool sameContent(const fs::path& path, const Record& record);
@@ -83,6 +86,91 @@ bool Subtree::removeFile(const UuidBytes& uuid) {
         printf("%s ERROR: %s is removed, but not committed; see recover()\n", context, source.c_str());
         return false;
     }
+    return true;
+}
+
+bool Subtree::discardFile(std::string_view path, UuidBytes& uuid) {
+    constexpr const char* context = "[Subtree.discardFile()]";
+    const std::string relative(path);
+    Classification classification;
+    if (!checkInternalPath(path, context) || !classify(path, classification)) { return false; }
+    if (classification.pathClass == PathClass::registered) {
+        printf("%s ERROR: %s is registered; use removeFile()\n", context, relative.c_str());
+        return false;
+    }
+    if (classification.pathClass == PathClass::symlink || classification.pathClass == PathClass::nestedSubtree) {
+        printf("%s ERROR: %s is a %s\n", context, relative.c_str(), pathClassText(classification.pathClass));
+        return false;
+    }
+    if (batchOpId_ != 0) {
+        printf("%s ERROR: a file action is forbidden inside a batch\n", context);
+        return false;
+    }
+    const fs::path source = root_ / relative;
+    Record record;
+    PathStat stat;
+    bool interrupted = false;
+    if (!hashStableFile(source, {}, stat, record.hash, interrupted)) {
+        printf("%s ERROR: cannot hash %s\n", context, source.c_str());
+        return false;
+    }
+
+    // a copy of a deleted record: only the file goes away
+    std::vector<Record> sameSize;
+    if (!recordsOfSize(stat.size, sameSize)) { return false; }
+    for (const Record& existing : sameSize) {
+        if (!existing.removed || *existing.removed != Removed::deleted || existing.hash != record.hash) { continue; }
+        if (unlink(source.c_str()) != 0) {
+            printf("%s ERROR: cannot remove %s: %s\n", context, source.c_str(), strerror(errno));
+            return false;
+        }
+        syncDirectory(source.parent_path());
+        uuid = existing.uuid;
+        // the operation is only a trace of the removal
+        return beginEdit(OP_DISCARD_COPY, &existing.uuid, relative) && endEdit(true);
+    }
+
+    // the record is inserted together with the intent: after a failure recover() finishes it as a remove
+    if (!makeUuidV7(record.uuid)) { return false; }
+    record.location = {std::nullopt, relative};
+    record.size = stat.size;
+    record.mtimeNs = stat.mtimeNs;
+    record.hashAt = unixNow();
+    std::int64_t opId = 0;
+    if (!db_.begin()) { return false; }
+    if (!insertOperation(db_, OP_REMOVE, OpState::pending, &record.uuid, relative, {}, {}, NOTE_DISCARD, opId) ||
+            !writeMeta(db_, META_CURRENT_OP, std::to_string(opId)) || !insertRecord(record) ||
+            !deleteMeta(db_, META_CURRENT_OP) || !db_.commit()) {
+        db_.rollback();
+        printf("%s ERROR: cannot register %s\n", context, relative.c_str());
+        return false;
+    }
+    if (unlink(source.c_str()) != 0) {
+        printf("%s ERROR: cannot remove %s: %s\n", context, source.c_str(), strerror(errno));
+        SqliteStatement remove;
+        bool undone = openFileActionCommit(opId) && db_.prepare("DELETE FROM register WHERE uuid = ?1", remove) &&
+            remove.bindBlob(1, record.uuid.data(), record.uuid.size()) && remove.run();
+        remove.finalize();
+        undone = undone && deleteMeta(db_, META_CURRENT_OP) && db_.commit();
+        if (!undone) {
+            db_.rollback();
+            printf("%s ERROR: %s stays registered\n", context, relative.c_str());
+        }
+        setOperationState(opId, OpState::aborted);
+        return false;
+    }
+    syncDirectory(source.parent_path());
+    SqliteStatement update;
+    const bool ok = openFileActionCommit(opId) &&
+        db_.prepare("UPDATE register SET removed = 'deleted' WHERE uuid = ?1", update) &&
+        update.bindBlob(1, record.uuid.data(), record.uuid.size()) && update.run();
+    update.finalize();
+    if (!ok || !endFileAction(opId)) {
+        db_.rollback();
+        printf("%s ERROR: %s is removed, but not committed; see recover()\n", context, source.c_str());
+        return false;
+    }
+    uuid = record.uuid;
     return true;
 }
 
