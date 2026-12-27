@@ -6,6 +6,7 @@
 #include <string>
 
 void        logPrintf(FILE* log, const char* format, ...) __attribute__((format(printf, 2, 3))); // stdout + log (if not nullptr, progress lines are skipped)
+void        logFilePrintf(FILE* log, const char* format, ...) __attribute__((format(printf, 2, 3))); // log only (if not nullptr), progress lines are skipped
 bool        isProgressLine(const char* text); // "#<n>/<n>..."
 
 std::string makeTimestamp();

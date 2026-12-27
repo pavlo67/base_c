@@ -6,34 +6,20 @@
 
 #include "loglib.h"
 
+static void printLogArguments(FILE* log, bool console, const char* format, va_list arguments);
+
 void logPrintf(FILE* log, const char* format, ...) {
-    constexpr size_t BUFFER_SIZE = 1024;
-    char buffer[BUFFER_SIZE];
     va_list arguments;
     va_start(arguments, format);
-    va_list retryArguments;
-    va_copy(retryArguments, arguments);
-    const int length = vsnprintf(buffer, BUFFER_SIZE, format, arguments);
+    printLogArguments(log, true, format, arguments);
     va_end(arguments);
-    if (length < 0) {
-        va_end(retryArguments);
-        return;
-    }
-    std::string large;
-    const char* text = buffer;
-    if (static_cast<size_t>(length) >= BUFFER_SIZE) {
-        large.resize(static_cast<size_t>(length) + 1);
-        vsnprintf(large.data(), large.size(), format, retryArguments);
-        text = large.c_str();
-    }
-    va_end(retryArguments);
+}
 
-    fputs(text, stdout);
-    fflush(stdout);
-    if (log && !isProgressLine(text)) {
-        fputs(text, log);
-        fflush(log);
-    }
+void logFilePrintf(FILE* log, const char* format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    printLogArguments(log, false, format, arguments);
+    va_end(arguments);
 }
 
 bool isProgressLine(const char* text) {
@@ -77,4 +63,34 @@ std::string formatTimeForPath(std::time_t t) {
     char timeString[std::size("yyyy_mm_dd_hh_mm_ss")];
     std::strftime(std::data(timeString), std::size(timeString), "%Y_%m_%d_%H_%M_%S", std::localtime(&t));
     return timeString;
+}
+
+// the formatted text to stdout (if console) and to log (if not nullptr, progress lines are skipped)
+static void printLogArguments(FILE* log, bool console, const char* format, va_list arguments) {
+    constexpr size_t BUFFER_SIZE = 1024;
+    char buffer[BUFFER_SIZE];
+    va_list retryArguments;
+    va_copy(retryArguments, arguments);
+    const int length = vsnprintf(buffer, BUFFER_SIZE, format, arguments);
+    if (length < 0) {
+        va_end(retryArguments);
+        return;
+    }
+    std::string large;
+    const char* text = buffer;
+    if (static_cast<size_t>(length) >= BUFFER_SIZE) {
+        large.resize(static_cast<size_t>(length) + 1);
+        vsnprintf(large.data(), large.size(), format, retryArguments);
+        text = large.c_str();
+    }
+    va_end(retryArguments);
+
+    if (console) {
+        fputs(text, stdout);
+        fflush(stdout);
+    }
+    if (log && !isProgressLine(text)) {
+        fputs(text, log);
+        fflush(log);
+    }
 }
