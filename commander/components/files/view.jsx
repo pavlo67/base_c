@@ -105,9 +105,14 @@ function Dialog({ dialog, items, onChange, onConfirm, onCancel }) {
     return <div class="nc__dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); } }}>
         <div class={`nc__dialog ${dialog.kind === 'remove' ? 'nc__dialog--danger' : ''}`} onKeyDown={event => {
             event.stopPropagation();
-            if (dialogCommands.confirm.keys.includes(event.key) && event.target.tagName !== 'BUTTON') {
+            if (dialogCommands.confirm.keys.includes(event.key)) {
+                // Enter on a focused button presses that button (Cancel cancels), elsewhere it confirms
                 event.preventDefault();
-                onConfirm();
+                if (event.target.tagName === 'BUTTON') {
+                    event.target.click();
+                } else {
+                    onConfirm();
+                }
             } else if (dialogCommands.cancel.keys.includes(event.key)) {
                 event.preventDefault();
                 onCancel();
