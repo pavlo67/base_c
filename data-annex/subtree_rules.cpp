@@ -174,7 +174,7 @@ bool RuleSet::load(const fs::path& root, SqliteDb& db) {
     int level = 0;
     while (current.has_relative_path()) {
         std::optional<fs::path> parent;
-        if (!Subtree::locate(current.parent_path(), parent)) { return false; }
+        if (!Subtree::locateParent(current, parent)) { return false; }
         if (!parent) { break; }
         level++;
         prefixes_.push_back(splitPath(root.lexically_relative(*parent).string()));

@@ -191,9 +191,8 @@ bool Subtree::scan(Depth depth, const annex_progress_t& progress, ScanReport& re
             }
             if (hashIt->second == record->hash) { candidates.paths.push_back(path); }
         }
-        if (candidates.paths.empty()) {
-            report.missing.push_back(record->uuid);
-        } else {
+        report.missing.push_back(record->uuid);
+        if (!candidates.paths.empty()) {
             moved.insert(candidates.paths.begin(), candidates.paths.end());
             report.moves.push_back(candidates);
         }
@@ -358,7 +357,8 @@ bool Subtree::list(std::string_view directory, bool recursive, Depth depth, cons
         if (seen.count(path) > 0) { continue; }
         PathStat stat;
         if (!statPath(root_ / path, stat) || stat.type != PathType::none) { continue; }
-        bool candidates = false;
+        MoveCandidates candidates;
+        candidates.uuid = record.uuid;
         for (list_unknown_t& unknown : unknowns) {
             if (unknown.stat.size != record.size || unknown.unreadable) { continue; }
             ListEntry& entry = listing.entries[unknown.entryI];
@@ -367,7 +367,7 @@ bool Subtree::list(std::string_view directory, bool recursive, Depth depth, cons
                 continue;
             }
             if (*unknown.hash != record.hash) { continue; }
-            candidates = true;
+            candidates.paths.push_back(entry.path);
             entry.likeness = Likeness::moveCandidate;
             entry.uuid = record.uuid;
             entry.likePath = path;
@@ -375,7 +375,8 @@ bool Subtree::list(std::string_view directory, bool recursive, Depth depth, cons
         }
         const bool inScope = path.compare(0, scopePrefix.size(), scopePrefix) == 0 &&
             (recursive || path.find('/', scopePrefix.size()) == std::string::npos);
-        if (!candidates && inScope) { listing.missing.push_back(record.uuid); }
+        if (inScope) { listing.missing.push_back(record.uuid); }
+        if (!candidates.paths.empty()) { listing.moves.push_back(candidates); }
     }
 
     // copies: of an active record (wins) or of a deleted one, here and in the references

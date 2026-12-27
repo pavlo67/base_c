@@ -100,8 +100,8 @@ struct ChangedFile {
 
 struct ScanReport {
     std::vector<std::string>    unknown;     // new ones; move candidates are not here
-    std::vector<UuidBytes>      missing;     // without move candidates
-    std::vector<MoveCandidates> moves;
+    std::vector<UuidBytes>      missing;     // all vanished records
+    std::vector<MoveCandidates> moves;       // additional: the vanished records with move candidates
     std::vector<ChangedFile>    changed;
     std::vector<std::string>    nested;      // roots of nested subtrees, the walk does not enter them
     std::vector<std::string>    symlinks;
@@ -131,7 +131,8 @@ struct ListEntry {
 
 struct Listing {
     std::vector<ListEntry>   entries;                // in the walk order (names sorted)
-    std::vector<UuidBytes>   missing;                // registered under the directory, vanished, without candidates
+    std::vector<UuidBytes>   missing;                // registered under the directory, vanished
+    std::vector<MoveCandidates> moves;               // additional: vanished records (here or elsewhere) with candidates among the entries
     std::vector<std::string> unreadable;
     bool                     complete = true;        // false = interrupted by the progress callback
 };
@@ -201,6 +202,12 @@ public:
     static bool open(const std::filesystem::path& root, std::unique_ptr<Subtree>& subtree);
     // The nearest subtree that path belongs to; nullopt = none.
     static bool locate(const std::filesystem::path& path, std::optional<std::filesystem::path>& root);
+    // The highest directory where locate() looks for a subtree, for the whole process (also for the inherited rules
+    // and the adoption from a parent); a path outside it is not limited; empty = no limit (the default).
+    static void setSearchCeiling(const std::filesystem::path& directory);
+    static const std::filesystem::path& searchCeiling();
+    // The nearest subtree above the directory; nullopt = none or the directory is the search ceiling.
+    static bool locateParent(const std::filesystem::path& directory, std::optional<std::filesystem::path>& root);
 
     Subtree(const Subtree&) = delete;
     Subtree& operator=(const Subtree&) = delete;
@@ -292,6 +299,8 @@ private:
     bool insertRecord(const Record& record);
     // the records with this size (all, the removed ones too)
     bool recordsOfSize(std::uint64_t size, std::vector<Record>& records) const;
+
+    static std::filesystem::path searchCeiling_;
 
     std::filesystem::path root_;
     std::string           subtreeUuid_;

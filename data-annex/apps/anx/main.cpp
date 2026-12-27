@@ -42,7 +42,8 @@ namespace {
         "  rules [--local], rule-add TEMPLATE [--scope match|container] [--kind K] [--priority N], rule-rm ID\n"
         "                                   K: description, derived, foreign, remains\n"
         "  original FILE                    registered originals of a file\n"
-        "  pending, recover                 unfinished file actions\n";
+        "  pending, recover                 unfinished file actions\n"
+        "  --ceiling DIR (any command)      do not look for subtrees above DIR (also for inherited rules)\n";
 
     bool openSubtree(const fs::path& directory, std::unique_ptr<Subtree>& subtree);
     bool subtreePath(const Subtree& subtree, const std::string& argument, std::string& path);
@@ -80,6 +81,7 @@ int main(int argc, char** argv) {
             ("command", "Command", cxxopts::value<std::string>())
             ("args", "Arguments", cxxopts::value<std::vector<std::string>>()->default_value(""))
             ("d,dir", "A directory inside the subtree", cxxopts::value<std::string>()->default_value("."))
+            ("ceiling", "The highest directory to look for subtrees in", cxxopts::value<std::string>())
             ("full", "Full checks (hashes)", cxxopts::value<bool>()->default_value("false"))
             ("t,tag", "A tag T=V (for find: T or T=V)", cxxopts::value<std::vector<std::string>>())
             ("prefix", "find: a directory", cxxopts::value<std::string>())
@@ -120,7 +122,9 @@ int main(int argc, char** argv) {
         const std::string pattern = values.count("pattern") ? values["pattern"].as<std::string>() : "";
         const bool dryRun = values["dry-run"].as<bool>();
 
-                std::unique_ptr<Subtree> subtree;
+                if (values.count("ceiling")) { Subtree::setSearchCeiling(values["ceiling"].as<std::string>()); }
+
+        std::unique_ptr<Subtree> subtree;
         if (command == "init") {
             const fs::path root = args.empty() ? directory : fs::path(args[0]);
             if (!Subtree::create(root, subtree)) { return EXIT_FAILURE; }
@@ -448,7 +452,14 @@ void printListing(const Subtree& subtree, const Listing& listing, const ListFilt
     if (listGroupShown(filter, "missing", false)) {
         for (const UuidBytes& uuid : listing.missing) {
             counts["missing"]++;
-            printf("missing\t%s\t%s\n", recordPathText(subtree, uuid).c_str(), uuidText(uuid).c_str());
+            printf("missing\t%s\t%s", recordPathText(subtree, uuid).c_str(), uuidText(uuid).c_str());
+            for (const MoveCandidates& move : listing.moves) {
+                if (move.uuid != uuid) { continue; }
+                std::string paths;
+                for (const std::string& path : move.paths) { paths += (paths.empty() ? "" : ", ") + path; }
+                printf("\t%s %s", move.paths.size() > 1 ? "candidates" : "candidate", paths.c_str());
+            }
+            printf("\n");
         }
     }
     if (listGroupShown(filter, "unreadable", false)) {

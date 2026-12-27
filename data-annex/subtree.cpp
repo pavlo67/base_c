@@ -13,6 +13,8 @@ namespace fs = std::filesystem;
 
 namespace annex {
 
+std::filesystem::path Subtree::searchCeiling_;
+
 static constexpr const char* SCHEMA_VERSION = "1";
 static constexpr const char* META_SCHEMA_VERSION = "schema_version";
 static constexpr const char* META_SUBTREE_UUID = "subtree_uuid";
@@ -131,17 +133,53 @@ bool Subtree::locate(const fs::path& path, std::optional<fs::path>& root) {
         printf("[Subtree.locate()] ERROR: %s: %s\n", path.c_str(), error.message().c_str());
         return false;
     }
+    fs::path ceiling;
+    if (!searchCeiling_.empty()) {
+        ceiling = fs::weakly_canonical(searchCeiling_, error);
+        if (error) {
+            printf("[Subtree.locate()] ERROR: the search ceiling %s: %s\n", searchCeiling_.c_str(), error.message().c_str());
+            return false;
+        }
+    }
     fs::path directory;
-    if (findAncestorDirectoryWithFile(start, DATA_ANNEX_DB_FILENAME, directory)) { root = directory; }
+    if (findAncestorDirectoryWithFile(start, DATA_ANNEX_DB_FILENAME, ceiling, directory)) { root = directory; }
     return true;
+}
+
+bool Subtree::locateParent(const fs::path& directory, std::optional<fs::path>& root) {
+    root.reset();
+    std::error_code error;
+    const fs::path start = fs::weakly_canonical(directory, error);
+    if (error) {
+        printf("[Subtree.locateParent()] ERROR: %s: %s\n", directory.c_str(), error.message().c_str());
+        return false;
+    }
+    if (!start.has_relative_path()) { return true; }
+    if (!searchCeiling_.empty()) {
+        const fs::path ceiling = fs::weakly_canonical(searchCeiling_, error);
+        if (error) {
+            printf("[Subtree.locateParent()] ERROR: the search ceiling %s: %s\n", searchCeiling_.c_str(),
+                error.message().c_str());
+            return false;
+        }
+        if (start == ceiling) { return true; }
+    }
+    return locate(start.parent_path(), root);
+}
+
+void Subtree::setSearchCeiling(const fs::path& directory) {
+    searchCeiling_ = directory;
+}
+
+const fs::path& Subtree::searchCeiling() {
+    return searchCeiling_;
 }
 
 bool Subtree::adoptFromParent(std::size_t& adopted) {
     constexpr const char* context = "[Subtree.adoptFromParent()]";
     adopted = 0;
-    if (!root_.has_relative_path()) { return true; }
     std::optional<fs::path> parentRoot;
-    if (!locate(root_.parent_path(), parentRoot)) { return false; }
+    if (!locateParent(root_, parentRoot)) { return false; }
     if (!parentRoot) { return true; }
     std::unique_ptr<Subtree> parent;
     if (!open(*parentRoot, parent)) { return false; }

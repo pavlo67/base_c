@@ -20,11 +20,14 @@ using annex::Removed;
 using annex::Subtree;
 using annex::Tag;
 
-// data on the disk (not in a tmpfs /tmp): a subtree needs a volume with a UUID
+// data on the disk (not in a tmpfs /tmp): a subtree needs a volume with a UUID;
+// the subtrees above the tests directory (e.g. one in the home directory) are not seen
 static fs::path testDirectory(const std::string& name) {
-    const fs::path directory = fs::current_path() / TMP_DIRECTORY / "data_annex_test" / name;
+    const fs::path tests = fs::current_path() / TMP_DIRECTORY / "data_annex_test";
+    const fs::path directory = tests / name;
     fs::remove_all(directory);
     fs::create_directories(directory);
+    Subtree::setSearchCeiling(fs::canonical(tests));
     return fs::canonical(directory);
 }
 
@@ -65,6 +68,26 @@ TEST(DataAnnexTest, CreateOpenLocate) {
     ASSERT_EQ(*located, root);
     ASSERT_TRUE(Subtree::locate(root.parent_path(), located));
     ASSERT_FALSE(located.has_value());
+
+    printf("[create] the search ceiling below the subtree hides it, a path outside the ceiling is not limited\n");
+    const fs::path ceiling = Subtree::searchCeiling();
+    fs::create_directories(root / "low" / "deep");
+    Subtree::setSearchCeiling(root / "low");
+    ASSERT_TRUE(Subtree::locate(root / "low" / "deep", located));
+    ASSERT_FALSE(located.has_value());
+    ASSERT_TRUE(Subtree::locate(root / "a", located));
+    ASSERT_TRUE(located.has_value());
+    ASSERT_EQ(*located, root);
+    printf("[create] the parent of the ceiling itself is not looked for\n");
+    ASSERT_TRUE(Subtree::locateParent(root / "low", located));
+    ASSERT_FALSE(located.has_value());
+    Subtree::setSearchCeiling(ceiling);
+    ASSERT_TRUE(Subtree::locateParent(root / "low", located));
+    ASSERT_TRUE(located.has_value());
+    ASSERT_EQ(*located, root);
+    ASSERT_TRUE(Subtree::locate(root / "low" / "deep", located));
+    ASSERT_TRUE(located.has_value());
+    ASSERT_EQ(*located, root);
 
     printf("[create] open without a database fails\n");
     std::unique_ptr<Subtree> none;
@@ -457,7 +480,7 @@ TEST(DataAnnexTest, ScanVerifyFindOriginal) {
         report.nested.size(), report.symlinks.size());
     ASSERT_TRUE(report.complete);
     ASSERT_EQ(report.unknown, std::vector<std::string>{"new.txt"});
-    ASSERT_EQ(report.missing, std::vector<UuidBytes>{uuids[3]});
+    ASSERT_EQ(report.missing, (std::vector<UuidBytes>{uuids[2], uuids[3]})) << "a move candidate does not hide missing";
     ASSERT_EQ(report.moves.size(), 1u);
     ASSERT_EQ(report.moves[0].uuid, uuids[2]);
     ASSERT_EQ(report.moves[0].paths, std::vector<std::string>{"moved/c.txt"});
@@ -711,12 +734,15 @@ TEST(DataAnnexTest, ListRemainsDiscard) {
     ASSERT_EQ(entryOf(listing, "d")->pathClass, PathClass::unknown);
     ASSERT_EQ(entryOf(listing, "repo")->pathClass, PathClass::foreign);
     ASSERT_EQ(entryOf(listing, "d/b.txt"), nullptr) << "not recursive";
-    ASSERT_EQ(listing.missing.size(), 2u) << "the move candidate of old.txt (d/new.txt) is not in this listing";
+    ASSERT_EQ(listing.missing.size(), 2u);
+    ASSERT_TRUE(listing.moves.empty()) << "the move candidate of old.txt (d/new.txt) is not in this listing";
 
     printf("[list] the root, recursive: old.txt has a move candidate\n");
     ASSERT_TRUE(subtree->list("", true, annex::Depth::quick, {}, {}, listing));
-    ASSERT_EQ(listing.missing.size(), 1u);
-    ASSERT_EQ(listing.missing[0], uuids[2]);
+    ASSERT_EQ(listing.missing.size(), 2u) << "old.txt with its candidate stays missing";
+    ASSERT_EQ(listing.moves.size(), 1u);
+    ASSERT_EQ(listing.moves[0].uuid, uuids[1]);
+    ASSERT_EQ(listing.moves[0].paths, std::vector<std::string>{"d/new.txt"});
     ASSERT_EQ(entryOf(listing, "repo")->pathClass, PathClass::foreign);
     ASSERT_EQ(entryOf(listing, "repo/src.cpp"), nullptr) << "a covered directory is one entry";
 
@@ -739,6 +765,7 @@ TEST(DataAnnexTest, ListRemainsDiscard) {
     ASSERT_EQ(entryOf(listing, "d/new_unknown.txt")->likeness, Likeness::none);
     ASSERT_EQ(entryOf(listing, "d/e"), nullptr) << "plain directories are not entries in a recursive listing";
     ASSERT_TRUE(listing.missing.empty()) << "gone.txt is outside d";
+    ASSERT_EQ(listing.moves.size(), 1u) << "old.txt is outside d, its candidate d/new.txt is inside";
     ASSERT_FALSE(subtree->list("a.txt", false, annex::Depth::quick, {}, {}, listing));
 
     printf("[list] rm of a deleted copy: no new record\n");

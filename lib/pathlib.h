@@ -26,8 +26,9 @@ bool        isPathInside(const std::filesystem::path& path, const std::filesyste
 std::filesystem::path pathAfterLastComponent(const std::filesystem::path& path, const std::string& component);
 // the part of path from its last component that starts with prefix (e.g. dataset_avis/_golden/... for "dataset"); empty if none
 std::filesystem::path pathFromLastComponentWithPrefix(const std::filesystem::path& path, const std::string& prefix);
+// ceiling: the highest directory to check (empty = up to the filesystem root)
 bool        findAncestorDirectoryWithFile(const std::filesystem::path& start, const std::string& filename,
-            std::filesystem::path& directory);
+            const std::filesystem::path& ceiling, std::filesystem::path& directory);
 
 // a relative path as bytes: not empty, without leading/trailing "/", "//", "." and ".." components, NUL
 bool        isCleanRelativePath(std::string_view path);
