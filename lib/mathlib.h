@@ -40,6 +40,37 @@ inline double cosineRampRate(double t) {
     return t <= 0.0 || t >= 1.0 ? 0.0 : M_PI / 2.0 * std::sin(M_PI * t);
 }
 
+inline constexpr double GRAVITY_MPS2 = 9.80665;  // standard gravity
+
+// the degree 7 polynomial p(s) of a smooth segment, s in 0..1: p(0) = 0, p'(0) = rate0, p(1) = delta, p'(1) = rate1, the 2nd
+// and the 3rd derivatives are zero at both ends; the coefficients of s^0..s^7
+inline void septicHermiteCoefficients(double delta, double rate0, double rate1, double (&coefficients)[8]) {
+    const double shift = delta - rate0;
+    const double rateChange = rate1 - rate0;
+    coefficients[0] = 0;
+    coefficients[1] = rate0;
+    coefficients[2] = 0;
+    coefficients[3] = 0;
+    coefficients[4] = 35 * shift - 15 * rateChange;
+    coefficients[5] = -84 * shift + 39 * rateChange;
+    coefficients[6] = 70 * shift - 34 * rateChange;
+    coefficients[7] = -20 * shift + 10 * rateChange;
+}
+
+// the derivative of the given order of the polynomial with the coefficients of s^0..s^7 at s
+inline double septicPolynomialDerivative(const double (&coefficients)[8], unsigned order, double s) {
+    double value = 0;
+    for (unsigned power = 7; power + 1 > order; --power) {
+        double factor = coefficients[power];
+        for (unsigned k = 0; k < order; ++k) {
+            factor *= double(power - k);
+        }
+        value = value * s + factor;
+        if (power == order) { break; }
+    }
+    return value;
+}
+
 inline bool isFinitePositive(double value) {
     return std::isfinite(value) && value > 0.0;
 }
