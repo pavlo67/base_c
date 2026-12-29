@@ -88,7 +88,9 @@ if(NOT TARGET blake3)
             GIT_TAG 1.8.2
             SOURCE_SUBDIR c
     )
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.10)  # BLAKE3 1.8.2 requires CMake 3.9, deprecated since CMake 3.31
     FetchContent_MakeAvailable(blake3)
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
 endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/platform.cmake")
